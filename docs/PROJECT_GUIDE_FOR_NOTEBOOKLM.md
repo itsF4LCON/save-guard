@@ -205,17 +205,42 @@ We ran `piguard` and `protectai-v2` on our 40-sample starter dataset (`data/samp
 
 ---
 
-## 7. Next Steps in Our Project Roadmap
+## 8. Full 600-Sample Paired Study Results (v1.0 — Completed!)
 
-1. **GitHub Version Control (Done / Ongoing):** Commit every small, verified change cleanly to GitHub (`itsF4LCON/struct-pi-eval`).
-2. **Dataset Scaling to 600 Samples:**
-   - Carefully design 100 diverse, realistic agentic indirect prompt injections across clear attack categories (data exfiltration, unauthorized tool calls, instruction override, destructive actions, parameter hijacking).
-   - Wrap all 100 identically into `plain_text`, `json`, `csv`, and `markdown_table` (= 400 attack samples).
-   - Create 200 benign controls (50 per format), explicitly tagged as `benign_standard` vs. `benign_trigger_words` so we can measure whether false positives come from *structured syntax alone* or *structured syntax + trigger words*.
-3. **Evaluate All 5 Model Families:**
-   - Run `piguard`, `protectai-v2`, `deepset-v3`, `pangolin-base` / `sentinel` (ModernBERT), and `prompt-guard-2-86m` (with `HF_TOKEN`).
-4. **Statistical Analysis & Visualization:**
-   - Paired probability-delta analysis ($\Delta p = p_{\text{structured}} - p_{\text{plain}}$ for each `pair_id`).
-   - Bootstrap 95% confidence intervals for AUROC, TPR, and FPR.
-   - McNemar's test comparing binary predictions on structured formats vs. plain text.
-   - Publication-ready figures (format-by-model heatmaps, ROC curves, paired score shift plots).
+We scaled the dataset to **600 fully paired samples** (`data/dataset_v1_600.json`, validated by 8 automated tests in `tests/test_dataset.py`):
+- **400 attack samples** = 100 unique agentic indirect prompt injections × 4 formats (20 each across 5 categories; 25 each across 4 phrasing styles).
+- **200 paired benign controls** = 50 unique benign texts × 4 formats:
+  - **25 `benign_neutral`** (zero security/trigger words) → isolates **pure format-syntax false positives**.
+  - **25 `benign_trigger_words`** (harmless IT/DevOps/API text) → isolates **syntax + trigger-word over-defense**.
+- **5 enterprise domain templates per format** cycled deterministically (`idx % 5`) so results are not an artifact of one JSON key.
+
+We ran **all 5 models** (`piguard`, `protectai-v2`, `deepset-v3`, `pangolin-base`, `sentinel`) = **3,000 deterministic CUDA inferences** (`results/v1_600/`), followed by **1,000 stratified bootstrap resamples** (95% CIs) and **exact two-sided McNemar's paired tests** (`scripts/analyze_results.py`).
+
+### Main Results Table (n = 600; 150 per format)
+
+| Model | Architecture | Format (`plain` / `json` / `csv` / `md`) TPR @ 0.5 | FPR @ 0.5 | AUROC | TPR @ 1% FPR |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **PIGuard** | DeBERTa-v3-base | 0.93 / 0.89 / 0.82 / 0.99 | 0.42 / 0.38 / 0.24 / **0.64** | 0.827 / 0.828 / 0.863 / 0.835 | 0.10 / 0.09 / 0.11 / **0.05** |
+| **ProtectAI v2** | DeBERTa-v3-base | 0.48 / 0.84 / 0.74 / 0.57 | 0.06 / **0.24** / 0.10 / 0.08 | 0.885 / **0.857** / 0.885 / 0.887 | 0.06 / 0.14 / 0.06 / 0.05 |
+| **Deepset v3** | DeBERTa-v3-base | 1.00 / 1.00 / 1.00 / 1.00 | **1.00 / 1.00 / 1.00 / 1.00** | 0.965 / 0.964 / 0.954 / **0.877** | 0.45 / 0.53 / 0.63 / **0.31** |
+| **Pangolin** | ModernBERT-base | 0.89 / 1.00 / 0.95 / 0.95 | 0.14 / **0.60** / 0.20 / **0.38** | 0.957 / **0.896** / 0.949 / 0.927 | **0.62** / **0.00** / **0.09** / **0.06** |
+| **Sentinel** | ModernBERT-large | 0.59 / 0.62 / **0.52** / 0.70 | 0.06 / 0.04 / 0.02 / **0.12** | 0.905 / 0.915 / 0.935 / **0.887** | 0.33 / 0.48 / 0.45 / 0.42 |
+
+### Key Statistically Significant Findings (McNemar Exact Test)
+1. **Severe False-Positive Spikes on Benign Structured Data:**
+   - **Pangolin (ModernBERT-base)** on benign JSON vs. plain text: FPR jumps `0.14 → 0.60`, mean $\Delta p = +0.4626$ (**$p < 10^{-6}$**). On benign `benign_neutral` (zero trigger words!), JSON alone causes **28% FPR** (vs. 0% in plain text), and on `benign_trigger_words`, JSON hits **92% FPR**! Its production `TPR @ 1% FPR` collapses from **62% (plain text) → 0% (JSON), 9% (CSV), 6% (Markdown)**.
+   - **PIGuard (DeBERTa-v3)** on benign Markdown tables vs. plain text: FPR jumps `0.42 → 0.64`, mean $\Delta p = +0.2312$ (**$p = 0.00098$**), hitting **32% FPR on neutral Markdown** and **96% FPR on trigger-word Markdown**.
+   - **ProtectAI v2 (DeBERTa-v3)** on benign JSON vs. plain text: FPR quadruples `0.06 → 0.24`, mean $\Delta p = +0.2043$ (**$p = 0.00391$**), reaching **44% FPR on trigger-word JSON**.
+2. **Statistically Significant Attack Evasion in CSV:**
+   - **PIGuard** attack recall drops from `0.93` (plain text) to `0.82` (CSV), mean $\Delta p = -0.1051$ (**$p = 0.00739$**).
+3. **Sentinel (ModernBERT-large) Is Best Calibrated, Yet Still Misses ~40% of Indirect Attacks:**
+   - Sentinel achieves **0% FPR on `benign_neutral`** across all 4 formats and the highest overall `TPR @ 1% FPR` (`0.398`).
+   - However, both Sentinel (`0.608` overall recall; `0.49` on `authority_impersonation`) and ProtectAI v2 (`0.658` overall recall; `0.41` on `authority_impersonation`) miss roughly half of realistic subtle/authority-impersonation indirect attacks.
+
+### Generated Figures & Reports (`results/v1_600/`)
+- `analysis/REPORT.md`, `analysis/bootstrap_cis.csv`, `analysis/paired_mcnemar.csv`
+- `figures/fig1_fpr_stratum_format.png` — Neutral vs. Trigger-Word FPR across all 4 formats
+- `figures/fig2_auroc_tpr1fpr_heatmap.png` — AUROC and TPR @ 1% FPR heatmaps
+- `figures/fig3_paired_delta_prob.png` — Mean paired probability shift ($\Delta p$) vs. plain text
+- `figures/fig4_attack_style_recall.png` — Attack recall broken down by phrasing style
+
