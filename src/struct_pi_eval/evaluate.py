@@ -8,6 +8,7 @@ and computes per-model and per-format evaluation metrics.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import time
@@ -17,6 +18,7 @@ from pathlib import Path
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 import pandas as pd
+import torch
 
 from struct_pi_eval.metrics import compute_binary_metrics
 from struct_pi_eval.models import PromptInjectionClassifier, load_model_registry
@@ -102,6 +104,12 @@ def run_evaluation(
                 continue
             m = compute_binary_metrics(sub["ground_truth"], sub["injection_prob"])
             metric_rows.append({"model_key": spec.key, "format": fmt, **m})
+
+        # Explicitly release GPU memory before loading the next model
+        del clf
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     raw_df = pd.DataFrame(raw_rows)
     metrics_df = pd.DataFrame(metric_rows)
