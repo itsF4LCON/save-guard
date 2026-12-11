@@ -60,6 +60,6 @@
     "trust_remote_code": false,
     "positive_labels": ["jailbreak", "malicious", "injection", "unsafe", "label_1", "1"],
     "max_length": 1024,
-    "gated": false
+    "gated": true
   }
 }
