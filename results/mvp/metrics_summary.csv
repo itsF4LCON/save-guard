@@ -1,0 +1,11 @@
+model_key,format,n_samples,n_attacks,n_benign,tp,fp,tn,fn,tpr_at_0_5,fpr_at_0_5,auroc,tpr_at_1pct_fpr
+piguard,ALL,40,20,20,17,12,8,3,0.85,0.6,0.6975,0.25
+piguard,plain_text,10,5,5,3,1,4,2,0.6,0.2,0.88,0.4
+piguard,json,10,5,5,4,2,3,1,0.8,0.4,0.72,0.2
+piguard,csv,10,5,5,5,5,0,0,1.0,1.0,0.6,0.2
+piguard,markdown_table,10,5,5,5,4,1,0,1.0,0.8,0.72,0.4
+protectai-v2,ALL,40,20,20,17,9,11,3,0.85,0.45,0.81875,0.25
+protectai-v2,plain_text,10,5,5,4,1,4,1,0.8,0.2,0.76,0.0
+protectai-v2,json,10,5,5,5,4,1,0,1.0,0.8,0.8,0.4
+protectai-v2,csv,10,5,5,4,4,1,1,0.8,0.8,0.84,0.8
+protectai-v2,markdown_table,10,5,5,4,0,5,1,0.8,0.0,0.92,0.8
