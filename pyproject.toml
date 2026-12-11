@@ -20,6 +20,9 @@ dependencies = [
 dev = [
     "pytest>=8.0.0",
 ]
+analysis = [
+    "matplotlib>=3.9.0",
+]
 
 [project.scripts]
 struct-pi-eval = "struct_pi_eval.evaluate:main"
