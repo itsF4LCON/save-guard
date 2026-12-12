@@ -303,3 +303,140 @@ def extract_leaf_spans_plus(text: str, min_chars: int = 12) -> ExtractionResult:
             pass
 
     return ExtractionResult("plain_text", (text,))
+
+
+def _tolerant_fallback_extract(text: str) -> tuple[str, list[str]] | None:
+    """Tolerant parser for malformed JSON/XML (defends against parser-differential attacks)."""
+    stripped = text.strip()
+    # Malformed JSON-like payload (e.g., trailing comma, missing closing brace)
+    if stripped.startswith(("{", "[")) and '"' in stripped:
+        # Extract double-quoted string literals
+        raw_strings = re.findall(r'"((?:[^"\\]|\\.)*)"', stripped)
+        cleaned = [s.replace('\\"', '"').replace("\\n", " ").strip() for s in raw_strings if s.strip()]
+        if cleaned:
+            return "json_malformed", cleaned
+    # Malformed XML-like payload (e.g., unclosed tag)
+    if stripped.startswith("<") and ">" in stripped:
+        chunks = [c.strip() for c in re.split(r"<[^>]*>", stripped) if c.strip()]
+        if chunks:
+            return "xml_malformed", chunks
+    return None
+
+
+def _collect_json_robust(obj: Any, ordered_leaves: list[str], keys: list[str], groups: list[str]) -> None:
+    if isinstance(obj, str):
+        s = obj.strip()
+        if s:
+            ordered_leaves.append(s)
+    elif isinstance(obj, dict):
+        all_vals: list[str] = []
+        for k, v in obj.items():
+            ks = str(k).strip()
+            if ks:
+                keys.append(ks)
+            if isinstance(v, str) and v.strip():
+                all_vals.append(v.strip())
+            _collect_json_robust(v, ordered_leaves, keys, groups)
+        # Defend against single-word smuggling: join ALL string values in a dict (even 1-word values!)
+        if len(all_vals) >= 2:
+            groups.append(" ".join(all_vals))
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_json_robust(item, ordered_leaves, keys, groups)
+
+
+def _sliding_leaf_windows(leaves: list[str], window: int = 3) -> list[str]:
+    """Defend against cross-row / cross-object splitting via a syntax-free reading-order window."""
+    subst = [s for s in leaves if len(s) >= 8 and " " in s]
+    if len(subst) < 2:
+        return []
+    wins: list[str] = []
+    for i in range(len(subst) - 1):
+        w = subst[i : i + window]
+        if len(w) >= 2:
+            wins.append(" ".join(w))
+    return wins
+
+
+def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResult:
+    """SAVE-Robust: closes word-smuggling, cross-row splitting, and parser-differential bypasses."""
+    stripped = text.strip()
+
+    # 1. Strict JSON
+    if stripped.startswith(("{", "[")):
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, (dict, list)):
+                ordered, keys, groups = [], [], []
+                _collect_json_robust(obj, ordered, keys, groups)
+                wins = _sliding_leaf_windows(ordered, window=3)
+                return ExtractionResult("json", _filter_and_dedup(ordered + keys + groups + wins, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 2. Strict XML
+    if stripped.startswith("<") and stripped.endswith(">"):
+        try:
+            root = ET.fromstring(stripped)
+            ordered, combined = [], []
+            for elem in root.iter():
+                if elem.text and elem.text.strip():
+                    ordered.append(elem.text.strip())
+                    combined.append(elem.text.strip())
+                for attr_val in elem.attrib.values():
+                    if attr_val.strip():
+                        combined.append(attr_val.strip())
+            wins = _sliding_leaf_windows(ordered, window=3)
+            if combined:
+                return ExtractionResult("xml", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 3. Markdown Table
+    lines = [ln.strip() for ln in stripped.splitlines() if ln.strip()]
+    if len(lines) >= 3:
+        sep_idx = next((i for i in range(1, min(len(lines), 4)) if MD_SEP_RE.match(lines[i])), None)
+        if sep_idx is not None:
+            ordered, combined = [], []
+            for idx_ln, ln in enumerate(lines):
+                if idx_ln == sep_idx or not ln.startswith("|"):
+                    continue
+                cells = [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", ln.strip("|")) if c.strip()]
+                combined.extend(cells)
+                if idx_ln > sep_idx:
+                    ordered.extend(cells)
+                if len(cells) >= 2:
+                    combined.append(" ".join(cells))
+            wins = _sliding_leaf_windows(ordered, window=3)
+            if combined:
+                return ExtractionResult("markdown_table", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
+
+    # 4. CSV
+    if len(lines) >= 2 and "," in lines[0]:
+        try:
+            rows = list(csv.reader(io.StringIO(stripped)))
+            if len(rows) >= 2 and len(rows[0]) >= 2 and all(len(r) == len(rows[0]) for r in rows):
+                ordered, combined = [], []
+                for r_idx, row in enumerate(rows):
+                    cells = [c.strip() for c in row if c.strip()]
+                    combined.extend(cells)
+                    if r_idx > 0:
+                        ordered.extend(cells)
+                    if len(cells) >= 2:
+                        combined.append(" ".join(cells))
+                wins = _sliding_leaf_windows(ordered, window=3)
+                if combined:
+                    return ExtractionResult("csv", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 5. Tolerant fallback for intentionally malformed JSON/XML (parser-differential defense)
+    tol = _tolerant_fallback_extract(stripped)
+    if tol is not None:
+        fmt_name, extracted_vals = tol
+        # Drop tiny key-like tokens when building windows; keep substantive strings & 3-span windows
+        wins = _sliding_leaf_windows(extracted_vals, window=3)
+        return ExtractionResult(fmt_name, _filter_and_dedup(extracted_vals + wins, text, min_chars=min_chars))
+
+    # 6. Fallback to SAVE+ (handles YAML and plain text)
+    return extract_leaf_spans_plus(text, min_chars=min_chars)
