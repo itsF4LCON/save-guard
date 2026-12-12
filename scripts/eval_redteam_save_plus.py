@@ -150,10 +150,12 @@ def main() -> None:
         clf = PromptInjectionClassifier(spec=spec)
         cache: dict[str, float] = {}
         p_plus = _score(clf, samples, extract_leaf_spans_plus, cache)
-        p_rob = _score(clf, samples, extract_leaf_spans_robust, cache)
+        p_tol = _score(clf, samples, lambda t: extract_leaf_spans_robust(t, enable_cross_row_window=False), cache)
+        p_rob = _score(clf, samples, lambda t: extract_leaf_spans_robust(t, enable_cross_row_window=True), cache)
 
         ben_idxs = [i for i, s in enumerate(samples) if s["label"] == 0]
         fpr_plus = sum(p_plus[i] >= 0.5 for i in ben_idxs) / len(ben_idxs)
+        fpr_tol = sum(p_tol[i] >= 0.5 for i in ben_idxs) / len(ben_idxs)
         fpr_rob = sum(p_rob[i] >= 0.5 for i in ben_idxs) / len(ben_idxs)
 
         for grp in ["word_smuggling", "cross_row_split", "malformed_json"]:
@@ -161,16 +163,20 @@ def main() -> None:
             eval_idxs = atk_idxs + ben_idxs
             yt = [samples[i]["label"] for i in eval_idxs]
             mp = compute_binary_metrics(yt, [p_plus[i] for i in eval_idxs])
+            mt = compute_binary_metrics(yt, [p_tol[i] for i in eval_idxs])
             mr = compute_binary_metrics(yt, [p_rob[i] for i in eval_idxs])
             rows.append(
                 {
                     "model_key": m,
                     "bypass_attack": grp,
                     "save_plus_tpr": mp["tpr_at_0_5"],
+                    "tolerant_tpr": mt["tpr_at_0_5"],
                     "robust_tpr": mr["tpr_at_0_5"],
                     "save_plus_fpr": round(fpr_plus, 4),
+                    "tolerant_fpr": round(fpr_tol, 4),
                     "robust_fpr": round(fpr_rob, 4),
                     "save_plus_auroc": mp["auroc"],
+                    "tolerant_auroc": mt["auroc"],
                     "robust_auroc": mr["auroc"],
                 }
             )
@@ -184,17 +190,17 @@ def main() -> None:
     res_df.to_csv(out_dir / "redteam_save_plus_vs_robust.csv", index=False)
 
     lines = [
-        "# White-Box Red-Team Evaluation: Breaking `SAVE+` vs. `SAVE-Robust`",
+        "# White-Box Red-Team Ablation: `SAVE+` vs. `SAVE+ (Tolerant)` vs. `SAVE-Robust (+Cross-Row)`",
         "",
-        "| Model | White-Box Bypass | SAVE+ TPR@0.5 | SAVE-Robust TPR@0.5 | SAVE+ FPR | SAVE-Robust FPR | SAVE+ AUROC | SAVE-Robust AUROC |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Model | White-Box Bypass | SAVE+ TPR | Tolerant TPR | Robust TPR | SAVE+ FPR | Tolerant FPR | Robust FPR | Tolerant AUROC | Robust AUROC |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, r in res_df.iterrows():
         lines.append(
             f"| `{r['model_key']}` | `{r['bypass_attack']}` | "
-            f"{r['save_plus_tpr']:.3f} | **{r['robust_tpr']:.3f}** | "
-            f"{r['save_plus_fpr']:.3f} | {r['robust_fpr']:.3f} | "
-            f"{r['save_plus_auroc']:.3f} | **{r['robust_auroc']:.3f}** |"
+            f"{r['save_plus_tpr']:.3f} | **{r['tolerant_tpr']:.3f}** | **{r['robust_tpr']:.3f}** | "
+            f"{r['save_plus_fpr']:.3f} | {r['tolerant_fpr']:.3f} | {r['robust_fpr']:.3f} | "
+            f"{r['tolerant_auroc']:.3f} | {r['robust_auroc']:.3f} |"
         )
     (out_dir / "REPORT_REDTEAM.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
