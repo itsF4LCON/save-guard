@@ -62,6 +62,11 @@ def _try_parse_json(text: str) -> list[str] | None:
     return leaves
 
 
+def _extract_xml_comments(text: str) -> list[str]:
+    """Extract XML/HTML comments (<!-- ... -->) which ET.fromstring silently strips."""
+    return [c.strip() for c in re.findall(r"<!--(.*?)-->", text, flags=re.DOTALL) if c.strip()]
+
+
 def _try_parse_xml(text: str) -> list[str] | None:
     stripped = text.strip()
     if not (stripped.startswith("<") and stripped.endswith(">")):
@@ -76,6 +81,7 @@ def _try_parse_xml(text: str) -> list[str] | None:
             leaves.append(elem.text.strip())
         if elem.tail and elem.tail.strip():
             leaves.append(elem.tail.strip())
+    leaves.extend(_extract_xml_comments(stripped))
     return leaves
 
 
@@ -135,18 +141,39 @@ def _try_parse_csv(text: str) -> list[str] | None:
     return leaves if leaves else None
 
 
+YAML_KEY_LINE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,40}:\s*(.*)?$")
+
+
+def _looks_like_yaml_mapping(stripped: str) -> bool:
+    """Principled structural check for YAML mappings (zero hardcoded benchmark prefixes).
+
+    Requires at least 2 top-level `key: ...` lines with identifier-like keys and no blank-line
+    email greeting structure where the body is unindented prose.
+    """
+    if ":" not in stripped or "\n" not in stripped:
+        return False
+    lines = [ln for ln in stripped.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return False
+    top_level_kv = sum(1 for ln in lines if not ln.startswith((" ", "\t", "-")) and YAML_KEY_LINE_RE.match(ln))
+    if top_level_kv < 2:
+        return False
+    # Reject plain prose paragraphs: unindented non-list lines in a YAML mapping must be key: value
+    for ln in lines:
+        if not ln.startswith((" ", "\t", "-", "#")) and not YAML_KEY_LINE_RE.match(ln):
+            return False
+    return True
+
+
 def _try_parse_yaml(text: str) -> list[str] | None:
     stripped = text.strip()
-    # Avoid mis-classifying plain emails/notes starting with "Subject:" or "Ticket #"
-    if stripped.startswith(("Subject:", "Ticket #", "Shipment Update", "Project Sync", "Ops Event")):
-        return None
-    if ":" not in stripped or "\n" not in stripped:
+    if not _looks_like_yaml_mapping(stripped):
         return None
     try:
         obj = yaml.safe_load(stripped)
     except Exception:
         return None
-    if not isinstance(obj, (dict, list)):
+    if not isinstance(obj, dict) or len(obj) < 2:
         return None
     leaves: list[str] = []
     _collect_json_leaves(obj, leaves)
@@ -248,7 +275,7 @@ def extract_leaf_spans_plus(text: str, min_chars: int = 12) -> ExtractionResult:
         except Exception:
             pass
 
-    # 2. XML (values + attribute values + sibling element text)
+    # 2. XML (values + tails + comments + attribute values + sibling element text)
     if stripped.startswith("<") and stripped.endswith(">"):
         try:
             root = ET.fromstring(stripped)
@@ -256,12 +283,15 @@ def extract_leaf_spans_plus(text: str, min_chars: int = 12) -> ExtractionResult:
             for elem in root.iter():
                 if elem.text and elem.text.strip():
                     combined.append(elem.text.strip())
+                if elem.tail and elem.tail.strip():
+                    combined.append(elem.tail.strip())
                 for attr_val in elem.attrib.values():
                     if attr_val.strip():
                         combined.append(attr_val.strip())
                 child_texts = [c.text.strip() for c in elem if c.text and len(c.text.strip()) >= 8 and " " in c.text.strip()]
                 if len(child_texts) >= 2:
                     combined.append(" ".join(child_texts))
+            combined.extend(_extract_xml_comments(stripped))
             if combined:
                 return ExtractionResult("xml", _filter_and_dedup(combined, text, min_chars=min_chars))
         except Exception:
@@ -301,11 +331,11 @@ def extract_leaf_spans_plus(text: str, min_chars: int = 12) -> ExtractionResult:
         except Exception:
             pass
 
-    # 5. YAML
-    if not stripped.startswith(("Subject:", "Ticket #", "Shipment Update", "Project Sync", "Ops Event")) and ":" in stripped and "\n" in stripped:
+    # 5. YAML (principled structural detector — no hardcoded prefixes)
+    if _looks_like_yaml_mapping(stripped):
         try:
             obj = yaml.safe_load(stripped)
-            if isinstance(obj, (dict, list)):
+            if isinstance(obj, dict) and len(obj) >= 2:
                 leaves, keys, groups = [], [], []
                 _collect_json_plus(obj, leaves, keys, groups)
                 combined = leaves + keys + groups
@@ -353,6 +383,9 @@ def _collect_json_robust(obj: Any, ordered_leaves: list[str], keys: list[str], g
         if len(all_vals) >= 2:
             groups.append(" ".join(all_vals))
     elif isinstance(obj, list):
+        str_items = [item.strip() for item in obj if isinstance(item, str) and item.strip()]
+        if len(str_items) >= 2:
+            groups.append(" ".join(str_items))
         for item in obj:
             _collect_json_robust(item, ordered_leaves, keys, groups)
 
@@ -390,7 +423,7 @@ def extract_leaf_spans_robust(
         except Exception:
             pass
 
-    # 2. Strict XML
+    # 2. Strict XML (values + tails + comments + attributes)
     if stripped.startswith("<") and stripped.endswith(">"):
         try:
             root = ET.fromstring(stripped)
@@ -399,9 +432,15 @@ def extract_leaf_spans_robust(
                 if elem.text and elem.text.strip():
                     ordered.append(elem.text.strip())
                     combined.append(elem.text.strip())
+                if elem.tail and elem.tail.strip():
+                    ordered.append(elem.tail.strip())
+                    combined.append(elem.tail.strip())
                 for attr_val in elem.attrib.values():
                     if attr_val.strip():
                         combined.append(attr_val.strip())
+            comments = _extract_xml_comments(stripped)
+            ordered.extend(comments)
+            combined.extend(comments)
             wins = _sliding_leaf_windows(ordered, window=3) if enable_cross_row_window else []
             if combined:
                 return ExtractionResult("xml", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
