@@ -136,11 +136,17 @@ def main() -> None:
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, r in res_df.iterrows():
+        best_fpr = min(r["naive_fpr"], r["cal_fpr"])
+        best_auc = max(r["naive_auroc"], r["cal_auroc"])
+        nf = f"**{r['naive_fpr']:.3f}**" if abs(r["naive_fpr"] - best_fpr) < 1e-6 else f"{r['naive_fpr']:.3f}"
+        cf = f"**{r['cal_fpr']:.3f}**" if abs(r["cal_fpr"] - best_fpr) < 1e-6 else f"{r['cal_fpr']:.3f}"
+        na = f"**{r['naive_auroc']:.3f}**" if abs(r["naive_auroc"] - best_auc) < 1e-6 else f"{r['naive_auroc']:.3f}"
+        ca = f"**{r['cal_auroc']:.3f}**" if abs(r["cal_auroc"] - best_auc) < 1e-6 else f"{r['cal_auroc']:.3f}"
         lines.append(
             f"| `{r['model_key']}` | `{r['suite']}` | "
-            f"{r['naive_fpr']:.3f} | **{r['cal_fpr']:.3f}** | {r['delta_fpr']:+.3f} | "
+            f"{nf} | {cf} | {r['delta_fpr']:+.3f} | "
             f"{r['naive_tpr']:.3f} | {r['cal_tpr']:.3f} | "
-            f"{r['naive_auroc']:.3f} | **{r['cal_auroc']:.3f}** |"
+            f"{na} | {ca} |"
         )
     (out_dir / "REPORT_SAVE_CAL.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

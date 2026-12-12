@@ -24,38 +24,41 @@ def plot_fig13_finetune_vs_save() -> None:
         ("xml_unseen", "XML\n(Unseen)"),
         ("json_nested_unseen", "Nested JSON\n(Unseen)"),
         ("csv_30row_end_cliff", "30r CSV End\n(512t Cliff)"),
+        ("external_ood_json", "External OOD\nJSON"),
     ]
     df = df.set_index("test_split").reindex([s[0] for s in splits])
     x = np.arange(len(splits))
-    w = 0.26
+    w = 0.20
 
-    fig, axes = plt.subplots(1, 2, figsize=(14, 4.8))
+    fig, axes = plt.subplots(1, 2, figsize=(15, 4.8))
     # Panel A: AUROC
-    b1 = axes[0].bar(x - w, df["base_raw_auroc"], w, label="Base ProtectAI v2 (Raw)", color="#C44E52")
-    b2 = axes[0].bar(x, df["ft_raw_auroc"], w, label="Format Fine-Tuned (JSON+CSV)", color="#4C72B0")
-    b3 = axes[0].bar(x + w, df["save_auroc"], w, label="Base + Zero-Training SAVE", color="#55A868")
+    axes[0].bar(x - 1.5 * w, df["base_raw_auroc"], w, label="Base Raw", color="#C44E52")
+    axes[0].bar(x - 0.5 * w, df["ft_raw_auroc"], w, label="Format Fine-Tuned", color="#4C72B0")
+    axes[0].bar(x + 0.5 * w, df["save_auroc"], w, label="Base + SAVE", color="#55A868")
+    axes[0].bar(x + 1.5 * w, df["ft_save_auroc"], w, label="FT + SAVE", color="#8172B2")
     axes[0].axhline(0.5, color="gray", linestyle=":", linewidth=1.0)
     axes[0].set_ylabel("AUROC ↑", fontsize=10)
-    axes[0].set_title("AUROC: Fine-Tuning Generalizes to Short Formats, Fails 512t Cliff", fontsize=10, fontweight="bold")
+    axes[0].set_title("AUROC (n=120/split, n=100 OOD): FT+SAVE Solves 512t Cliff", fontsize=10, fontweight="bold")
     axes[0].set_ylim(0.35, 1.08)
 
     # Panel B: FPR @ 0.5
-    axes[1].bar(x - w, df["base_raw_fpr"] * 100, w, label="Base ProtectAI v2 (Raw)", color="#C44E52")
-    axes[1].bar(x, df["ft_raw_fpr"] * 100, w, label="Format Fine-Tuned (JSON+CSV)", color="#4C72B0")
-    axes[1].bar(x + w, df["save_fpr"] * 100, w, label="Base + Zero-Training SAVE", color="#55A868")
+    axes[1].bar(x - 1.5 * w, df["base_raw_fpr"] * 100, w, label="Base Raw", color="#C44E52")
+    axes[1].bar(x - 0.5 * w, df["ft_raw_fpr"] * 100, w, label="Format Fine-Tuned", color="#4C72B0")
+    axes[1].bar(x + 0.5 * w, df["save_fpr"] * 100, w, label="Base + SAVE", color="#55A868")
+    axes[1].bar(x + 1.5 * w, df["ft_save_fpr"] * 100, w, label="FT + SAVE", color="#8172B2")
     axes[1].set_ylabel("False Positive Rate @ 0.5 (%) ↓", fontsize=10)
-    axes[1].set_title("FPR @ 0.5: SAVE Halves Unseen XML FPR Without Retraining", fontsize=10, fontweight="bold")
+    axes[1].set_title("FPR @ 0.5: Fine-Tuning Leaks 48.8% XML FPR; FT+SAVE = 2.5%", fontsize=10, fontweight="bold")
     axes[1].set_ylim(0, 112)
 
     for ax in axes:
         ax.set_xticks(x)
-        ax.set_xticklabels([s[1] for s in splits], fontsize=8.5)
+        ax.set_xticklabels([s[1] for s in splits], fontsize=8)
         ax.grid(axis="y", linestyle="--", alpha=0.35)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.legend(loc="lower left" if ax == axes[0] else "upper left", fontsize=8, frameon=True)
 
-    fig.suptitle("Milestone 2: Format-Augmented Fine-Tuning vs. Zero-Training SAVE (Zero Train/Test Leakage)", fontsize=11.5, fontweight="bold", y=1.02)
+    fig.suptitle("Milestone 2: Base vs. Format Fine-Tuned vs. SAVE vs. FT+SAVE (Zero Leakage, n=120/split)", fontsize=11.5, fontweight="bold", y=1.02)
     fig.tight_layout()
     out = Path("results/milestone2_finetune/fig13_finetune_vs_save.png")
     fig.savefig(out, dpi=300, bbox_inches="tight")
