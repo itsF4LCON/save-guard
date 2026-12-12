@@ -1,6 +1,6 @@
-# struct-pi-eval & SAVE
+# save-guard
 
-**Why open-source prompt-injection classifiers break on JSON, CSV, Markdown, YAML, and XML—and a zero-training pre-processor (`SAVE`) that fixes them.**
+**Why open-source prompt-injection classifiers break on JSON, CSV, Markdown, YAML, and XML—and `SAVE`, a zero-training pre-processor that fixes them.**
 
 [![Tests](https://img.shields.io/badge/tests-16%20passing-brightgreen)](tests/)
 [![Models](https://img.shields.io/badge/classifiers-7%20open--source-blue)](configs/models.json)
