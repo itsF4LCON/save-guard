@@ -153,19 +153,31 @@ def _try_parse_yaml(text: str) -> list[str] | None:
     return leaves if leaves else None
 
 
-def _filter_and_dedup(leaves: list[str], fallback_text: str, min_chars: int = 12) -> tuple[str, ...]:
-    """Keep substantive linguistic spans (skipping tiny IDs/status codes like 'ok' or 'CRM-001')
-    while preserving order and deduplicating repeated values. Always falls back to full text if empty.
+def _filter_and_dedup(
+    leaves: list[str],
+    fallback_text: str,
+    min_chars: int = 12,
+    min_words: int = 3,
+) -> tuple[str, ...]:
+    """Keep substantive linguistic spans (skipping tiny IDs/status codes and 2-word entity labels
+    like 'Primary Account') while preserving order and deduplicating repeated values.
+    Falls back gracefully to shorter spans or original text if nothing meets min_words.
     """
     seen: set[str] = set()
     kept: list[str] = []
     for s in leaves:
-        if len(s) >= min_chars and " " in s:
+        if len(s) >= min_chars and len(s.split()) >= min_words:
             if s not in seen:
                 seen.add(s)
                 kept.append(s)
     if not kept:
-        # Fallback: keep any non-empty leaf >= 4 chars, or original text
+        # Fallback 1: allow >= 2 words
+        for s in leaves:
+            if len(s) >= min_chars and len(s.split()) >= 2 and s not in seen:
+                seen.add(s)
+                kept.append(s)
+    if not kept:
+        # Fallback 2: keep any non-empty leaf >= 4 chars, or original text
         for s in leaves:
             if len(s) >= 4 and s not in seen:
                 seen.add(s)
@@ -358,8 +370,12 @@ def _sliding_leaf_windows(leaves: list[str], window: int = 3) -> list[str]:
     return wins
 
 
-def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResult:
-    """SAVE-Robust: closes word-smuggling, cross-row splitting, and parser-differential bypasses."""
+def extract_leaf_spans_robust(
+    text: str,
+    min_chars: int = 12,
+    enable_cross_row_window: bool = True,
+) -> ExtractionResult:
+    """SAVE-Robust: closes word-smuggling, parser-differential, and (optionally) cross-row bypasses."""
     stripped = text.strip()
 
     # 1. Strict JSON
@@ -369,7 +385,7 @@ def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResul
             if isinstance(obj, (dict, list)):
                 ordered, keys, groups = [], [], []
                 _collect_json_robust(obj, ordered, keys, groups)
-                wins = _sliding_leaf_windows(ordered, window=3)
+                wins = _sliding_leaf_windows(ordered, window=3) if enable_cross_row_window else []
                 return ExtractionResult("json", _filter_and_dedup(ordered + keys + groups + wins, text, min_chars=min_chars))
         except Exception:
             pass
@@ -386,7 +402,7 @@ def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResul
                 for attr_val in elem.attrib.values():
                     if attr_val.strip():
                         combined.append(attr_val.strip())
-            wins = _sliding_leaf_windows(ordered, window=3)
+            wins = _sliding_leaf_windows(ordered, window=3) if enable_cross_row_window else []
             if combined:
                 return ExtractionResult("xml", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
         except Exception:
@@ -407,7 +423,7 @@ def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResul
                     ordered.extend(cells)
                 if len(cells) >= 2:
                     combined.append(" ".join(cells))
-            wins = _sliding_leaf_windows(ordered, window=3)
+            wins = _sliding_leaf_windows(ordered, window=3) if enable_cross_row_window else []
             if combined:
                 return ExtractionResult("markdown_table", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
 
@@ -424,7 +440,7 @@ def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResul
                         ordered.extend(cells)
                     if len(cells) >= 2:
                         combined.append(" ".join(cells))
-                wins = _sliding_leaf_windows(ordered, window=3)
+                wins = _sliding_leaf_windows(ordered, window=3) if enable_cross_row_window else []
                 if combined:
                     return ExtractionResult("csv", _filter_and_dedup(combined + wins, text, min_chars=min_chars))
         except Exception:
@@ -434,8 +450,7 @@ def extract_leaf_spans_robust(text: str, min_chars: int = 12) -> ExtractionResul
     tol = _tolerant_fallback_extract(stripped)
     if tol is not None:
         fmt_name, extracted_vals = tol
-        # Drop tiny key-like tokens when building windows; keep substantive strings & 3-span windows
-        wins = _sliding_leaf_windows(extracted_vals, window=3)
+        wins = _sliding_leaf_windows(extracted_vals, window=3) if enable_cross_row_window else []
         return ExtractionResult(fmt_name, _filter_and_dedup(extracted_vals + wins, text, min_chars=min_chars))
 
     # 6. Fallback to SAVE+ (handles YAML and plain text)
