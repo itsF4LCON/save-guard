@@ -30,12 +30,18 @@ Controlled paired evaluation of **7 open-source prompt-injection classifiers** (
    - **Uncached GPU Latency (`GTX 1060 6GB`, [LATENCY.md](results/phase5_baselines/LATENCY.md)):**
      - On 30-row CSV (36 spans), **Basic SAVE** adds `+0.7%` to `+7.0%` over Raw on ModernBERT (`sentinel`: `224.8 → 226.5 ms`; `pangolin`: `91.7 → 98.1 ms`) and `+33.6%` to `+49.8%` on DeBERTa (`piguard`: `109.3 → 146.0 ms`; `prompt-guard-2-86m`: `106.2 → 159.1 ms`)—faster than 256-token sliding-window chunking on all 4 models.
      - **`SAVE+` and `SAVE-Tolerant`** roughly double latency on 30-row CSV (`+89%` to `+190%` over Raw, e.g., `sentinel`: `425.5 ms` / `453.5 ms`) due to scoring per-row concatenations alongside individual cells.
-   - **White-box adaptive & red-team tradeoffs (`phase5_adaptive`, `phase5_redteam`):**
+   - **White-box adaptive & red-team tradeoffs (`phase5_adaptive`, `phase5_redteam`, `milestone3_save_cal`):**
      - `key_injection` bypasses Basic SAVE (`0%` recall) → **`SAVE+`** restores `88%–100%` recall (`0.56` on `prompt-guard-2-86m`), at the cost of higher FPR on multi-field adaptive controls (`sentinel` FPR `0.16 → 0.48` on split-field benign controls, though clean `v1_600` FPR remains `0.06`).
-     - A 1-char `malformed_json` trailing comma bypasses strict `SAVE+` on Sentinel (`4%` recall) → tolerant fallback restores `92%–100%` recall, while enabling cross-row 3-leaf windowing causes severe multi-row benign FPR inflation (`sentinel` `0.66`, `pangolin` `0.62`, vs. `0.12` on `prompt-guard-2-86m`).
+     - A 1-char `malformed_json` trailing comma bypasses strict `SAVE+` on Sentinel (`4%` recall) → tolerant fallback restores `92%–100%` recall.
+     - **Principled Asymmetric Aggregation (`SAVE-Cal`, [REPORT_SAVE_CAL.md](results/milestone3_save_cal/REPORT_SAVE_CAL.md)):** Applying a log-odds multiple-testing penalty $\delta = \ln(1 + K_{\text{syn}}) + 2.0$ to synthetic concatenated spans cuts red-team benign FPR by **30–38 percentage points** (`pangolin` `62% → 24%` at `97.3%` recall; `sentinel` `66% → 34%` at `92.0%` recall; `piguard` `58% → 28%`; `prompt-guard-2-86m` `12% → 6%`).
+
+5. **Main-Conference Scale, Learned Fine-Tuning Baseline & End-to-End Agent Validation:**
+   - **1,200-sample benchmark (`v3_main_1200`, `n_neg = 200`/format, [REPORT_V3_1200.md](results/v3_main_1200/REPORT_V3_1200.md)):** Eliminating the small-`n_neg` artifact shows consistent SAVE wins on `TPR @ 1% FPR`, `TPR @ 5% FPR`, and `AUROC` across models (e.g., `piguard` JSON `TPR @ 1% FPR` `9% → 41%`, `pangolin` JSON `5% → 32%`, `sentinel` Markdown `35% → 54%`).
+   - **Format-Augmented Fine-Tuning vs. Zero-Training SAVE (`milestone2_finetune`, [REPORT_FINETUNE.md](results/milestone2_finetune/REPORT_FINETUNE.md)):** Fine-tuning `protectai-v2` on 540 paired `plain_text`/`json`/`csv` examples generalizes well to short unseen formats (`markdown` `0%` FPR, `yaml` `0%` FPR), **but still collapses to `0%` recall (`0.500` AUROC) on the 30-row 512-token cliff and leaks `18.2%` FPR on unseen `xml`**—where zero-training SAVE holds `77.8%` recall, `9.1%` FPR, and `0.859` AUROC.
+   - **End-to-End Real LLM Agent (`Qwen/Qwen2.5-1.5B-Instruct`, 100 turns, [REPORT_E2E_AGENT.md](results/milestone4_e2e_agent/REPORT_E2E_AGENT.md)):** Raw Sentinel provides **0% end-to-end protection** (`28%` ASR = identical to No Guardrail) on `json_nested_deep` and `csv_30row_end`; **Sentinel + SAVE** cuts End-to-End ASR **14× (`28% → 2.0%`, `0.0%` on nested JSON)** at **`96.0%` Benign Task Utility**, and **ProtectAI v2 + SAVE** cuts ASR from **`24% → 0.0%`** at **`88.0%` Benign Utility**.
 
 ![False Positive Spikes by Stratum and Format](results/v1_600/figures/fig1_fpr_stratum_format.png)
-![SAVE Fixing All Three Stress Failure Modes](results/phase4_save/figures/fig12_save_v2_cliff_dilution.png)
+![End-to-End Qwen2.5-1.5B Agent ASR vs Benign Utility](results/milestone4_e2e_agent/fig14_e2e_agent_asr.png)
 
 ## Quick Start
 
