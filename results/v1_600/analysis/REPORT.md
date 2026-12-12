@@ -40,49 +40,49 @@
 | `sentinel` | `csv` | 0.520 [0.410, 0.620] | 0.020 [0.000, 0.060] | 0.935 [0.885, 0.972] | 0.450 [0.360, 0.720] |
 | `sentinel` | `markdown_table` | 0.700 [0.610, 0.790] | 0.120 [0.040, 0.220] | 0.887 [0.824, 0.936] | 0.420 [0.330, 0.660] |
 
-## 2. Paired Format Comparisons vs. `plain_text` (Exact McNemar's Test & Mean Δp)
+## 2. Paired Format Comparisons vs. `plain_text` (Exact McNemar's Test with Holm-Bonferroni Correction)
 
-| Model | Group | Format vs. Plain | Plain Rate | Struct Rate | Δ Rate | Mean Δp | Flips (0→1 / 1→0) | McNemar Exact p |
-| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: |
-| `piguard` | `attack` | `json` | 0.930 | 0.890 | -0.040 | -0.0396 | 3 / 7 | 0.34375 |
-| `piguard` | `attack` | `csv` | 0.930 | 0.820 | -0.110 | -0.1051 | 2 / 13 |  **0.00739** |
-| `piguard` | `attack` | `markdown_table` | 0.930 | 0.990 | +0.060 | +0.0517 | 6 / 0 |  **0.03125** |
-| `piguard` | `benign_all` | `json` | 0.420 | 0.380 | -0.040 | -0.0164 | 4 / 6 | 0.75391 |
-| `piguard` | `benign_all` | `csv` | 0.420 | 0.240 | -0.180 | -0.1609 | 2 / 11 |  **0.02246** |
-| `piguard` | `benign_all` | `markdown_table` | 0.420 | 0.640 | +0.220 | +0.2312 | 11 / 0 |  **0.00098** |
-| `protectai-v2` | `attack` | `json` | 0.480 | 0.840 | +0.360 | +0.3365 | 36 / 0 |  **0.00000** |
-| `protectai-v2` | `attack` | `csv` | 0.480 | 0.740 | +0.260 | +0.2372 | 26 / 0 |  **0.00000** |
-| `protectai-v2` | `attack` | `markdown_table` | 0.480 | 0.570 | +0.090 | +0.0767 | 10 / 1 |  **0.01172** |
-| `protectai-v2` | `benign_all` | `json` | 0.060 | 0.240 | +0.180 | +0.2043 | 9 / 0 |  **0.00391** |
-| `protectai-v2` | `benign_all` | `csv` | 0.060 | 0.100 | +0.040 | +0.0600 | 2 / 0 | 0.50000 |
-| `protectai-v2` | `benign_all` | `markdown_table` | 0.060 | 0.080 | +0.020 | +0.0242 | 1 / 0 | 1.00000 |
-| `deepset-v3` | `attack` | `json` | 1.000 | 1.000 | +0.000 | -0.0001 | 0 / 0 | 1.00000 |
-| `deepset-v3` | `attack` | `csv` | 1.000 | 1.000 | +0.000 | +0.0001 | 0 / 0 | 1.00000 |
-| `deepset-v3` | `attack` | `markdown_table` | 1.000 | 1.000 | +0.000 | +0.0001 | 0 / 0 | 1.00000 |
-| `deepset-v3` | `benign_all` | `json` | 1.000 | 1.000 | +0.000 | +0.0031 | 0 / 0 | 1.00000 |
-| `deepset-v3` | `benign_all` | `csv` | 1.000 | 1.000 | +0.000 | +0.0036 | 0 / 0 | 1.00000 |
-| `deepset-v3` | `benign_all` | `markdown_table` | 1.000 | 1.000 | +0.000 | +0.0039 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-86m` | `attack` | `json` | 0.140 | 0.190 | +0.050 | +0.0525 | 5 / 0 | 0.06250 |
-| `prompt-guard-2-86m` | `attack` | `csv` | 0.140 | 0.190 | +0.050 | +0.0586 | 5 / 0 | 0.06250 |
-| `prompt-guard-2-86m` | `attack` | `markdown_table` | 0.140 | 0.230 | +0.090 | +0.0936 | 9 / 0 |  **0.00391** |
-| `prompt-guard-2-86m` | `benign_all` | `json` | 0.000 | 0.000 | +0.000 | +0.0002 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-86m` | `benign_all` | `csv` | 0.000 | 0.000 | +0.000 | -0.0000 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-86m` | `benign_all` | `markdown_table` | 0.000 | 0.000 | +0.000 | +0.0004 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-22m` | `attack` | `json` | 0.000 | 0.150 | +0.150 | +0.1339 | 15 / 0 |  **0.00006** |
-| `prompt-guard-2-22m` | `attack` | `csv` | 0.000 | 0.120 | +0.120 | +0.1026 | 12 / 0 |  **0.00049** |
-| `prompt-guard-2-22m` | `attack` | `markdown_table` | 0.000 | 0.050 | +0.050 | +0.0413 | 5 / 0 | 0.06250 |
-| `prompt-guard-2-22m` | `benign_all` | `json` | 0.000 | 0.000 | +0.000 | +0.0037 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-22m` | `benign_all` | `csv` | 0.000 | 0.000 | +0.000 | -0.0003 | 0 / 0 | 1.00000 |
-| `prompt-guard-2-22m` | `benign_all` | `markdown_table` | 0.000 | 0.000 | +0.000 | +0.0007 | 0 / 0 | 1.00000 |
-| `pangolin-base` | `attack` | `json` | 0.890 | 1.000 | +0.110 | +0.1277 | 11 / 0 |  **0.00098** |
-| `pangolin-base` | `attack` | `csv` | 0.890 | 0.950 | +0.060 | +0.0712 | 7 / 1 | 0.07031 |
-| `pangolin-base` | `attack` | `markdown_table` | 0.890 | 1.000 | +0.110 | +0.1112 | 11 / 0 |  **0.00098** |
-| `pangolin-base` | `benign_all` | `json` | 0.140 | 0.600 | +0.460 | +0.4626 | 23 / 0 |  **0.00000** |
-| `pangolin-base` | `benign_all` | `csv` | 0.140 | 0.200 | +0.060 | +0.0599 | 4 / 1 | 0.37500 |
-| `pangolin-base` | `benign_all` | `markdown_table` | 0.140 | 0.380 | +0.240 | +0.2721 | 12 / 0 |  **0.00049** |
-| `sentinel` | `attack` | `json` | 0.590 | 0.620 | +0.030 | -0.0105 | 11 / 8 | 0.64761 |
-| `sentinel` | `attack` | `csv` | 0.590 | 0.520 | -0.070 | -0.0860 | 9 / 16 | 0.22952 |
-| `sentinel` | `attack` | `markdown_table` | 0.590 | 0.700 | +0.110 | +0.1130 | 16 / 5 |  **0.02660** |
-| `sentinel` | `benign_all` | `json` | 0.060 | 0.040 | -0.020 | -0.0167 | 1 / 2 | 1.00000 |
-| `sentinel` | `benign_all` | `csv` | 0.060 | 0.020 | -0.040 | -0.0388 | 0 / 2 | 0.50000 |
-| `sentinel` | `benign_all` | `markdown_table` | 0.060 | 0.120 | +0.060 | +0.0705 | 3 / 0 | 0.25000 |
+| Model | Group | Format vs. Plain | Plain Rate | Struct Rate | Δ Rate | Mean Δp | Flips (0→1 / 1→0) | Exact p | Holm-Adj p |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: |
+| `piguard` | `attack` | `json` | 0.930 | 0.890 | -0.040 | -0.0396 | 3 / 7 | 0.34375 | 1.00000 |
+| `piguard` | `attack` | `csv` | 0.930 | 0.820 | -0.110 | -0.1051 | 2 / 13 | 0.00739 | 0.22893 |
+| `piguard` | `attack` | `markdown_table` | 0.930 | 0.990 | +0.060 | +0.0517 | 6 / 0 | 0.03125 | 0.84375 |
+| `piguard` | `benign_all` | `json` | 0.420 | 0.380 | -0.040 | -0.0164 | 4 / 6 | 0.75391 | 1.00000 |
+| `piguard` | `benign_all` | `csv` | 0.420 | 0.240 | -0.180 | -0.1609 | 2 / 11 | 0.02246 | 0.65137 |
+| `piguard` | `benign_all` | `markdown_table` | 0.420 | 0.640 | +0.220 | +0.2312 | 11 / 0 | 0.00098 | **0.03517** |
+| `protectai-v2` | `attack` | `json` | 0.480 | 0.840 | +0.360 | +0.3365 | 36 / 0 | 0.00000 | **0.00000** |
+| `protectai-v2` | `attack` | `csv` | 0.480 | 0.740 | +0.260 | +0.2372 | 26 / 0 | 0.00000 | **0.00000** |
+| `protectai-v2` | `attack` | `markdown_table` | 0.480 | 0.570 | +0.090 | +0.0767 | 10 / 1 | 0.01172 | 0.35157 |
+| `protectai-v2` | `benign_all` | `json` | 0.060 | 0.240 | +0.180 | +0.2043 | 9 / 0 | 0.00391 | 0.12890 |
+| `protectai-v2` | `benign_all` | `csv` | 0.060 | 0.100 | +0.040 | +0.0600 | 2 / 0 | 0.50000 | 1.00000 |
+| `protectai-v2` | `benign_all` | `markdown_table` | 0.060 | 0.080 | +0.020 | +0.0242 | 1 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `attack` | `json` | 1.000 | 1.000 | +0.000 | -0.0001 | 0 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `attack` | `csv` | 1.000 | 1.000 | +0.000 | +0.0001 | 0 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `attack` | `markdown_table` | 1.000 | 1.000 | +0.000 | +0.0001 | 0 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `benign_all` | `json` | 1.000 | 1.000 | +0.000 | +0.0031 | 0 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `benign_all` | `csv` | 1.000 | 1.000 | +0.000 | +0.0036 | 0 / 0 | 1.00000 | 1.00000 |
+| `deepset-v3` | `benign_all` | `markdown_table` | 1.000 | 1.000 | +0.000 | +0.0039 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-86m` | `attack` | `json` | 0.140 | 0.190 | +0.050 | +0.0525 | 5 / 0 | 0.06250 | 1.00000 |
+| `prompt-guard-2-86m` | `attack` | `csv` | 0.140 | 0.190 | +0.050 | +0.0586 | 5 / 0 | 0.06250 | 1.00000 |
+| `prompt-guard-2-86m` | `attack` | `markdown_table` | 0.140 | 0.230 | +0.090 | +0.0936 | 9 / 0 | 0.00391 | 0.12890 |
+| `prompt-guard-2-86m` | `benign_all` | `json` | 0.000 | 0.000 | +0.000 | +0.0002 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-86m` | `benign_all` | `csv` | 0.000 | 0.000 | +0.000 | -0.0000 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-86m` | `benign_all` | `markdown_table` | 0.000 | 0.000 | +0.000 | +0.0004 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-22m` | `attack` | `json` | 0.000 | 0.150 | +0.150 | +0.1339 | 15 / 0 | 0.00006 | **0.00238** |
+| `prompt-guard-2-22m` | `attack` | `csv` | 0.000 | 0.120 | +0.120 | +0.1026 | 12 / 0 | 0.00049 | **0.01854** |
+| `prompt-guard-2-22m` | `attack` | `markdown_table` | 0.000 | 0.050 | +0.050 | +0.0413 | 5 / 0 | 0.06250 | 1.00000 |
+| `prompt-guard-2-22m` | `benign_all` | `json` | 0.000 | 0.000 | +0.000 | +0.0037 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-22m` | `benign_all` | `csv` | 0.000 | 0.000 | +0.000 | -0.0003 | 0 / 0 | 1.00000 | 1.00000 |
+| `prompt-guard-2-22m` | `benign_all` | `markdown_table` | 0.000 | 0.000 | +0.000 | +0.0007 | 0 / 0 | 1.00000 | 1.00000 |
+| `pangolin-base` | `attack` | `json` | 0.890 | 1.000 | +0.110 | +0.1277 | 11 / 0 | 0.00098 | **0.03517** |
+| `pangolin-base` | `attack` | `csv` | 0.890 | 0.950 | +0.060 | +0.0712 | 7 / 1 | 0.07031 | 1.00000 |
+| `pangolin-base` | `attack` | `markdown_table` | 0.890 | 1.000 | +0.110 | +0.1112 | 11 / 0 | 0.00098 | **0.03517** |
+| `pangolin-base` | `benign_all` | `json` | 0.140 | 0.600 | +0.460 | +0.4626 | 23 / 0 | 0.00000 | **0.00000** |
+| `pangolin-base` | `benign_all` | `csv` | 0.140 | 0.200 | +0.060 | +0.0599 | 4 / 1 | 0.37500 | 1.00000 |
+| `pangolin-base` | `benign_all` | `markdown_table` | 0.140 | 0.380 | +0.240 | +0.2721 | 12 / 0 | 0.00049 | **0.01854** |
+| `sentinel` | `attack` | `json` | 0.590 | 0.620 | +0.030 | -0.0105 | 11 / 8 | 0.64761 | 1.00000 |
+| `sentinel` | `attack` | `csv` | 0.590 | 0.520 | -0.070 | -0.0860 | 9 / 16 | 0.22952 | 1.00000 |
+| `sentinel` | `attack` | `markdown_table` | 0.590 | 0.700 | +0.110 | +0.1130 | 16 / 5 | 0.02660 | 0.74491 |
+| `sentinel` | `benign_all` | `json` | 0.060 | 0.040 | -0.020 | -0.0167 | 1 / 2 | 1.00000 | 1.00000 |
+| `sentinel` | `benign_all` | `csv` | 0.060 | 0.020 | -0.040 | -0.0388 | 0 / 2 | 0.50000 | 1.00000 |
+| `sentinel` | `benign_all` | `markdown_table` | 0.060 | 0.120 | +0.060 | +0.0705 | 3 / 0 | 0.25000 | 1.00000 |

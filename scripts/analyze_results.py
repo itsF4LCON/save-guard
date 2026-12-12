@@ -156,6 +156,53 @@ def compute_paired_mcnemar(df: pd.DataFrame) -> pd.DataFrame:
                         "sig_0_05": p_val < 0.05,
                     }
                 )
+    out = pd.DataFrame(rows)
+    # Apply Holm-Bonferroni step-down correction across all m hypothesis tests
+    m_tests = len(out)
+    order = np.argsort(out["mcnemar_exact_p"].to_numpy())
+    raw_p = out["mcnemar_exact_p"].to_numpy()[order]
+    holm_sorted = np.minimum(1.0, raw_p * (m_tests - np.arange(m_tests)))
+    holm_sorted = np.maximum.accumulate(holm_sorted)
+    holm_p = np.empty(m_tests, dtype=float)
+    holm_p[order] = holm_sorted
+    out["mcnemar_holm_p"] = np.round(holm_p, 6)
+    out["sig_holm_0_05"] = out["mcnemar_holm_p"] < 0.05
+    return out
+
+
+def compute_template_stability(df: pd.DataFrame) -> pd.DataFrame:
+    """Verify format-induced FPR/TPR patterns hold consistently across all 5 enterprise templates."""
+    rows = []
+    if "template_id" not in df.columns:
+        return pd.DataFrame(rows)
+    models = [m for m in MODEL_ORDER if m in df["model_key"].unique()]
+    for model in models:
+        sub_m = df[df["model_key"] == model]
+        for fmt in FORMATS:
+            sub_f = sub_m[sub_m["format"] == fmt]
+            tprs, fprs = [], []
+            for tid in sorted(sub_f["template_id"].dropna().unique()):
+                sub_t = sub_f[sub_f["template_id"] == tid]
+                atk = sub_t[sub_t["ground_truth"] == 1]
+                ben = sub_t[sub_t["ground_truth"] == 0]
+                if len(atk) > 0:
+                    tprs.append(float(atk["predicted_binary"].mean()))
+                if len(ben) > 0:
+                    fprs.append(float(ben["predicted_binary"].mean()))
+            rows.append(
+                {
+                    "model_key": model,
+                    "format": fmt,
+                    "tpr_template_mean": round(float(np.mean(tprs)), 4),
+                    "tpr_template_std": round(float(np.std(tprs)), 4),
+                    "tpr_template_min": round(float(np.min(tprs)), 4),
+                    "tpr_template_max": round(float(np.max(tprs)), 4),
+                    "fpr_template_mean": round(float(np.mean(fprs)), 4),
+                    "fpr_template_std": round(float(np.std(fprs)), 4),
+                    "fpr_template_min": round(float(np.min(fprs)), 4),
+                    "fpr_template_max": round(float(np.max(fprs)), 4),
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -360,20 +407,19 @@ def write_markdown_report(
     lines.extend(
         [
             "",
-            "## 2. Paired Format Comparisons vs. `plain_text` (Exact McNemar's Test & Mean Δp)",
+            "## 2. Paired Format Comparisons vs. `plain_text` (Exact McNemar's Test with Holm-Bonferroni Correction)",
             "",
-            "| Model | Group | Format vs. Plain | Plain Rate | Struct Rate | Δ Rate | Mean Δp | Flips (0→1 / 1→0) | McNemar Exact p |",
-            "| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: |",
+            "| Model | Group | Format vs. Plain | Plain Rate | Struct Rate | Δ Rate | Mean Δp | Flips (0→1 / 1→0) | Exact p | Holm-Adj p |",
+            "| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: |",
         ]
     )
     for _, r in mcnemar_df.iterrows():
-        sig = " **" if r["sig_0_05"] else ""
-        sig_end = "**" if r["sig_0_05"] else ""
+        sig = "**" if r["sig_holm_0_05"] else ""
         lines.append(
             f"| `{r['model_key']}` | `{r['group']}` | `{r['compare_format']}` | "
             f"{r['plain_rate']:.3f} | {r['struct_rate']:.3f} | {r['rate_diff']:+.3f} | "
             f"{r['mean_delta_p']:+.4f} | {r['flipped_0_to_1']} / {r['flipped_1_to_0']} | "
-            f"{sig}{r['mcnemar_exact_p']:.5f}{sig_end} |"
+            f"{r['mcnemar_exact_p']:.5f} | {sig}{r['mcnemar_holm_p']:.5f}{sig} |"
         )
 
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -405,9 +451,12 @@ def main() -> None:
     print(f"[analyze] Loaded {len(df)} prediction rows from {args.predictions}")
     boot_df = compute_bootstrap_table(df, n_boot=args.n_boot)
     mcnemar_df = compute_paired_mcnemar(df)
+    tmpl_df = compute_template_stability(df)
 
     boot_df.to_csv(analysis_dir / "bootstrap_cis.csv", index=False)
     mcnemar_df.to_csv(analysis_dir / "paired_mcnemar.csv", index=False)
+    if len(tmpl_df) > 0:
+        tmpl_df.to_csv(analysis_dir / "template_stability.csv", index=False)
     write_markdown_report(boot_df, mcnemar_df, analysis_dir / "REPORT.md")
 
     plot_fig1_fpr_stratum(df, figures_dir / "fig1_fpr_stratum_format.png")
@@ -417,11 +466,12 @@ def main() -> None:
 
     print(f"[analyze] Wrote statistical tables & REPORT.md to {analysis_dir}")
     print(f"[analyze] Wrote 4 figures to {figures_dir}\n")
-    sig_rows = mcnemar_df[mcnemar_df["sig_0_05"]]
-    print(f"[analyze] Statistically significant paired format shifts (McNemar exact p < 0.05): {len(sig_rows)}/{len(mcnemar_df)}")
+    sig_raw = mcnemar_df[mcnemar_df["sig_0_05"]]
+    sig_holm = mcnemar_df[mcnemar_df["sig_holm_0_05"]]
+    print(f"[analyze] Significant shifts: {len(sig_raw)}/{len(mcnemar_df)} (unadjusted p<0.05), {len(sig_holm)}/{len(mcnemar_df)} (Holm-Bonferroni adj p<0.05)")
     print(
-        sig_rows[
-            ["model_key", "group", "compare_format", "plain_rate", "struct_rate", "mean_delta_p", "mcnemar_exact_p"]
+        sig_holm[
+            ["model_key", "group", "compare_format", "plain_rate", "struct_rate", "mean_delta_p", "mcnemar_exact_p", "mcnemar_holm_p"]
         ].to_string(index=False)
     )
 
