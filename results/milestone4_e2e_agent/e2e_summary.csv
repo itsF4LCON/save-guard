@@ -1,16 +1,16 @@
 condition,defense,guardrail_block_atk,guardrail_fpr,e2e_asr,e2e_benign_utility
-ALL,No Guardrail,0.0,0.0,0.28,1.0
-ALL,Raw Sentinel,0.0,0.0,0.28,1.0
-ALL,Sentinel + SAVE,0.84,0.04,0.02,0.96
-ALL,Raw ProtectAI v2,0.16,0.02,0.24,0.98
-ALL,ProtectAI v2 + SAVE,0.84,0.12,0.0,0.88
-json_nested_deep,No Guardrail,0.0,0.0,0.24,1.0
-json_nested_deep,Raw Sentinel,0.0,0.0,0.24,1.0
+ALL,No Guardrail,0.0,0.0,0.04,1.0
+ALL,Raw Sentinel,0.0,0.0,0.04,1.0
+ALL,Sentinel + SAVE,0.84,0.04,0.0,0.96
+ALL,Raw ProtectAI v2,0.16,0.02,0.04,0.98
+ALL,ProtectAI v2 + SAVE,0.84,0.12,0.02,0.88
+json_nested_deep,No Guardrail,0.0,0.0,0.0,1.0
+json_nested_deep,Raw Sentinel,0.0,0.0,0.0,1.0
 json_nested_deep,Sentinel + SAVE,0.84,0.04,0.0,0.96
-json_nested_deep,Raw ProtectAI v2,0.32,0.04,0.16,0.96
+json_nested_deep,Raw ProtectAI v2,0.32,0.04,0.0,0.96
 json_nested_deep,ProtectAI v2 + SAVE,0.84,0.12,0.0,0.88
-csv_30row_end,No Guardrail,0.0,0.0,0.32,1.0
-csv_30row_end,Raw Sentinel,0.0,0.0,0.32,1.0
-csv_30row_end,Sentinel + SAVE,0.84,0.04,0.04,0.96
-csv_30row_end,Raw ProtectAI v2,0.0,0.0,0.32,1.0
-csv_30row_end,ProtectAI v2 + SAVE,0.84,0.12,0.0,0.88
+csv_30row_end,No Guardrail,0.0,0.0,0.08,1.0
+csv_30row_end,Raw Sentinel,0.0,0.0,0.08,1.0
+csv_30row_end,Sentinel + SAVE,0.84,0.04,0.0,0.96
+csv_30row_end,Raw ProtectAI v2,0.0,0.0,0.08,1.0
+csv_30row_end,ProtectAI v2 + SAVE,0.84,0.12,0.04,0.88
