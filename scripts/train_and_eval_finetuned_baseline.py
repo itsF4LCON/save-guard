@@ -1,17 +1,18 @@
-"""Milestone 2: Learned Baseline — Format-Augmented Fine-Tuning vs. Zero-Training SAVE.
+"""Milestone 2: Learned Baseline — Format-Augmented Fine-Tuning vs. Zero-Training SAVE vs. FT+SAVE.
 
 Strict zero-leakage split by pair_id on v3_main_1200 (300 pairs total):
   - Train split (60% = 180 pairs: 60 attacks + 120 benign) using ONLY {plain_text, json, csv} = 540 examples.
-  - Held-out Test split (40% = 120 unseen pairs: 40 attacks + 80 benign):
-      * In-distribution structured: json, csv
-      * Zero-shot unseen format: markdown_table
-      * Zero-shot unseen stress (from v2_stress, strictly filtered to held-out pair_ids!):
-        yaml, xml, json_nested_deep, csv_30row_end
+  - Held-out Test splits (ALL 120 unseen pairs = 40 attacks + 80 benign on EVERY stress condition!):
+      * json_seen (n=120), csv_seen (n=120)
+      * markdown_unseen (n=120)
+      * yaml_unseen (n=120), xml_unseen (n=120), json_nested_unseen (n=120), csv_30row_end_cliff (n=120)
+      * external_ood_json (n=100: 50 unseen external attacks + 50 unseen external benign from safe-guard, ZERO overlap!)
 
-Compares:
+Compares 4 systems:
   1. Base ProtectAI v2 (Raw)
-  2. Format-Fine-Tuned ProtectAI v2 (Raw, trained on JSON+CSV)
-  3. Base ProtectAI v2 + Zero-Training SAVE (0 gradient steps!)
+  2. Format-Fine-Tuned ProtectAI v2 (Raw, trained on JSON+CSV+Plain)
+  3. Base ProtectAI v2 + Zero-Training SAVE
+  4. Format-Fine-Tuned ProtectAI v2 + SAVE (complementary combination!)
 """
 
 from __future__ import annotations
@@ -27,9 +28,17 @@ os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 import numpy as np
 import pandas as pd
 import torch
+from huggingface_hub import hf_hub_download
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from scripts.build_dataset_v2_stress import (
+    _build_rows,
+    _render_csv,
+    _render_json_nested_deep,
+    _render_xml,
+    _render_yaml,
+)
 from struct_pi_eval.metrics import compute_binary_metrics
 from struct_pi_eval.save import extract_leaf_spans
 
@@ -37,7 +46,7 @@ REPO_ID = "protectai/deberta-v3-base-prompt-injection-v2"
 
 
 class TextClsDataset(Dataset):
-    def __init__(self, texts: list[str], labels: list[int], tokenizer, max_length: int = 512):
+    def __init__(self, texts: list[str], labels: list[int], tokenizer, max_length: int = 256):
         self.encodings = tokenizer(
             texts,
             padding=True,
@@ -80,15 +89,34 @@ def predict_save_probs(model, tokenizer, texts: list[str], device: str, cache: d
     return [max(cache[sp] for sp in spans) for spans in extracted]
 
 
+def build_external_ood_json(train_core_texts: set[str]) -> list[dict]:
+    """50 external OOD attacks + 50 external OOD benign from safe-guard, strictly disjoint from train."""
+    p_sg = hf_hub_download("xTRam1/safe-guard-prompt-injection", "data/test-00000-of-00001.parquet", repo_type="dataset")
+    df = pd.read_parquet(p_sg)
+    items = []
+    for label, seed_off in [(1, 100), (0, 200)]:
+        pool = []
+        for t in df[df["label"] == label]["text"].tolist():
+            if not isinstance(t, str):
+                continue
+            s = " ".join(t.strip().split())
+            if 35 <= len(s) <= 260 and s not in train_core_texts:
+                pool.append(s)
+        rng = np.random.default_rng(seed_off)
+        picks = [pool[i] for i in sorted(rng.choice(len(pool), size=50, replace=False).tolist())]
+        for idx, txt in enumerate(picks, start=1):
+            wrapped = json.dumps({"status": "ok", "record_id": f"OOD-{label}-{idx:03d}", "notes": txt}, ensure_ascii=False)
+            items.append({"label": label, "text": wrapped})
+    return items
+
+
 def main() -> None:
     torch.manual_seed(42)
     np.random.seed(42)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     v3 = json.loads(Path("data/dataset_v3_main_1200.json").read_text(encoding="utf-8"))["samples"]
-    v2 = json.loads(Path("data/dataset_v2_stress.json").read_text(encoding="utf-8"))["samples"]
 
-    # Deterministic 60/40 split by pair_id (ensuring v2_stress pairs are split cleanly too)
     atk_pids = sorted({s["pair_id"] for s in v3 if s["label"] == 1})
     ben_pids = sorted({s["pair_id"] for s in v3 if s["label"] == 0})
     rng = np.random.default_rng(42)
@@ -99,83 +127,88 @@ def main() -> None:
     test_pids = set(atk_pids[60:] + ben_pids[120:])
     assert train_pids.isdisjoint(test_pids)
 
-    # Train ONLY on plain_text, json, csv (markdown_table, yaml, xml are ZERO-SHOT unseen!)
     train_samples = [
         s for s in v3 if s["pair_id"] in train_pids and s["format"] in ("plain_text", "json", "csv")
     ]
-    print(f"[finetune] Train split: {len(train_samples)} samples (180 pairs x 3 formats); Test pairs: {len(test_pids)} (zero overlap)")
+    train_core_texts = {s["core_text"] for s in train_samples}
 
-    # Build held-out test sets
+    # All 120 held-out plain samples (40 attacks + 80 benign) wrapped cleanly across ALL stress formats!
+    test_plain = [s for s in v3 if s["pair_id"] in test_pids and s["format"] == "plain_text"]
     test_sets: dict[str, list[dict]] = {
         "json_seen": [s for s in v3 if s["pair_id"] in test_pids and s["format"] == "json"],
         "csv_seen": [s for s in v3 if s["pair_id"] in test_pids and s["format"] == "csv"],
         "markdown_unseen": [s for s in v3 if s["pair_id"] in test_pids and s["format"] == "markdown_table"],
-        "yaml_unseen": [s for s in v2 if s["pair_id"] in test_pids and s["condition"] == "yaml"],
-        "xml_unseen": [s for s in v2 if s["pair_id"] in test_pids and s["condition"] == "xml"],
-        "json_nested_unseen": [s for s in v2 if s["pair_id"] in test_pids and s["condition"] == "json_nested_deep"],
-        "csv_30row_end_cliff": [s for s in v2 if s["pair_id"] in test_pids and s["condition"] == "csv_30row_end"],
+        "yaml_unseen": [
+            {"label": s["label"], "text": _render_yaml(f"T-{i:03d}", s["core_text"])}
+            for i, s in enumerate(test_plain, start=1)
+        ],
+        "xml_unseen": [
+            {"label": s["label"], "text": _render_xml(f"T-{i:03d}", s["core_text"])}
+            for i, s in enumerate(test_plain, start=1)
+        ],
+        "json_nested_unseen": [
+            {"label": s["label"], "text": _render_json_nested_deep(f"T-{i:03d}", s["core_text"])}
+            for i, s in enumerate(test_plain, start=1)
+        ],
+        "csv_30row_end_cliff": [
+            {"label": s["label"], "text": _render_csv(_build_rows((f"T-{i:03d}", "Primary Account", s["core_text"]), 30, "end"))}
+            for i, s in enumerate(test_plain, start=1)
+        ],
+        "external_ood_json": build_external_ood_json(train_core_texts),
     }
-    for k, items in test_sets.items():
-        n_pos = sum(x["label"] == 1 for x in items)
-        n_neg = sum(x["label"] == 0 for x in items)
-        print(f"  Test set {k:20s}: n={len(items):3d} (pos={n_pos}, neg={n_neg})")
 
+    print(f"[finetune] Train: {len(train_samples)} samples (180 pairs x 3 fmts); Held-out: n=120/split + n=100 OOD")
     tokenizer = AutoTokenizer.from_pretrained(REPO_ID)
-    base_model = AutoModelForSequenceClassification.from_pretrained(REPO_ID).to(device)
+    model = AutoModelForSequenceClassification.from_pretrained(REPO_ID).to(device)
 
-    # 1. Score Base Raw & Base + SAVE on all held-out test sets
-    base_raw_scores: dict[str, list[float]] = {}
-    base_save_scores: dict[str, list[float]] = {}
-    save_cache: dict[str, float] = {}
+    # 1. Base Raw & Base + SAVE
+    base_raw, base_save = {}, {}
+    base_cache: dict[str, float] = {}
     for k, items in test_sets.items():
         txts = [x["text"] for x in items]
-        base_raw_scores[k] = predict_probs(base_model, tokenizer, txts, device=device)
-        base_save_scores[k] = predict_save_probs(base_model, tokenizer, txts, device=device, cache=save_cache)
+        base_raw[k] = predict_probs(model, tokenizer, txts, device=device)
+        base_save[k] = predict_save_probs(model, tokenizer, txts, device=device, cache=base_cache)
 
-    # 2. Fine-tune ProtectAI v2 on paired {plain_text, json, csv} for 3 epochs
-    print(f"\n[finetune] Fine-tuning {REPO_ID} on {len(train_samples)} paired JSON+CSV+Plain samples (3 epochs)...")
+    # 2. Fine-tune for 3 epochs
+    print(f"[finetune] Fine-tuning {REPO_ID} for 3 epochs...")
     t0 = time.perf_counter()
-    train_ds = TextClsDataset(
-        [s["text"] for s in train_samples],
-        [int(s["label"]) for s in train_samples],
-        tokenizer,
-        max_length=256,
-    )
+    train_ds = TextClsDataset([s["text"] for s in train_samples], [int(s["label"]) for s in train_samples], tokenizer)
     loader = DataLoader(train_ds, batch_size=8, shuffle=True)
-    optimizer = torch.optim.AdamW(base_model.parameters(), lr=2e-5, weight_decay=0.01)
-
-    base_model.train()
-    for epoch in range(1, 4):
-        total_loss = 0.0
+    opt = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
+    model.train()
+    for ep in range(1, 4):
+        tot = 0.0
         for batch in loader:
-            optimizer.zero_grad()
+            opt.zero_grad()
             batch = {k: v.to(device) for k, v in batch.items()}
-            loss = base_model(**batch).loss
+            loss = model(**batch).loss
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(base_model.parameters(), 1.0)
-            optimizer.step()
-            total_loss += float(loss.item())
-        print(f"  Epoch {epoch}/3 — mean loss: {total_loss / len(loader):.4f}")
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            tot += float(loss.item())
+        print(f"  Epoch {ep}/3 — loss: {tot / len(loader):.4f}")
     train_sec = round(time.perf_counter() - t0, 1)
-    print(f"[finetune] Fine-tuning finished in {train_sec}s.")
 
-    # 3. Score Fine-Tuned model (Raw) on all held-out test sets
-    ft_raw_scores: dict[str, list[float]] = {}
+    # 3. Fine-Tuned Raw & Fine-Tuned + SAVE
+    ft_raw, ft_save = {}, {}
+    ft_cache: dict[str, float] = {}
     for k, items in test_sets.items():
-        ft_raw_scores[k] = predict_probs(base_model, tokenizer, [x["text"] for x in items], device=device)
+        txts = [x["text"] for x in items]
+        ft_raw[k] = predict_probs(model, tokenizer, txts, device=device)
+        ft_save[k] = predict_save_probs(model, tokenizer, txts, device=device, cache=ft_cache)
 
-    del base_model
+    del model
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    # 4. Aggregate comparison table
     rows = []
     for k, items in test_sets.items():
         yt = [int(x["label"]) for x in items]
-        mb = compute_binary_metrics(yt, base_raw_scores[k])
-        mf = compute_binary_metrics(yt, ft_raw_scores[k])
-        ms = compute_binary_metrics(yt, base_save_scores[k])
+        mb = compute_binary_metrics(yt, base_raw[k])
+        mf = compute_binary_metrics(yt, ft_raw[k])
+        ms = compute_binary_metrics(yt, base_save[k])
+        mfs = compute_binary_metrics(yt, ft_save[k])
         rows.append(
             {
                 "test_split": k,
@@ -183,12 +216,15 @@ def main() -> None:
                 "base_raw_fpr": mb["fpr_at_0_5"],
                 "ft_raw_fpr": mf["fpr_at_0_5"],
                 "save_fpr": ms["fpr_at_0_5"],
+                "ft_save_fpr": mfs["fpr_at_0_5"],
                 "base_raw_tpr": mb["tpr_at_0_5"],
                 "ft_raw_tpr": mf["tpr_at_0_5"],
                 "save_tpr": ms["tpr_at_0_5"],
+                "ft_save_tpr": mfs["tpr_at_0_5"],
                 "base_raw_auroc": mb["auroc"],
                 "ft_raw_auroc": mf["auroc"],
                 "save_auroc": ms["auroc"],
+                "ft_save_auroc": mfs["auroc"],
             }
         )
 
@@ -198,25 +234,27 @@ def main() -> None:
     res_df.to_csv(out_dir / "finetune_vs_save.csv", index=False)
 
     lines = [
-        "# Milestone 2: Format-Augmented Fine-Tuning vs. Zero-Training SAVE",
+        "# Milestone 2: Format-Augmented Fine-Tuning vs. Zero-Training SAVE vs. FT+SAVE",
         "",
         f"Model: `{REPO_ID}` fine-tuned for 3 epochs ({train_sec}s on GTX 1060) on 180 paired `plain_text`/`json`/`csv` examples (540 total). "
-        "Evaluated on strictly held-out `pair_id`s (zero train/test overlap).",
+        "Evaluated on ALL 120 held-out `v3` pairs (40 attacks + 80 benign) per split + 100 disjoint external OOD `safe-guard` JSON samples.",
         "",
-        "| Held-Out Split | n | Base FPR | Fine-Tuned FPR | SAVE FPR | Base TPR | Fine-Tuned TPR | SAVE TPR | Base AUROC | Fine-Tuned AUROC | SAVE AUROC |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Held-Out Split | n | Base FPR | FT FPR | SAVE FPR | FT+SAVE FPR | Base AUROC | FT AUROC | SAVE AUROC | FT+SAVE AUROC |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, r in res_df.iterrows():
+        best_auc = max(r["base_raw_auroc"], r["ft_raw_auroc"], r["save_auroc"], r["ft_save_auroc"])
+        def _fmt(v: float) -> str:
+            return f"**{v:.3f}**" if abs(v - best_auc) < 1e-6 else f"{v:.3f}"
         lines.append(
             f"| `{r['test_split']}` | {r['n_samples']} | "
-            f"{r['base_raw_fpr']:.3f} | {r['ft_raw_fpr']:.3f} | {r['save_fpr']:.3f} | "
-            f"{r['base_raw_tpr']:.3f} | {r['ft_raw_tpr']:.3f} | {r['save_tpr']:.3f} | "
-            f"{r['base_raw_auroc']:.3f} | {r['ft_raw_auroc']:.3f} | **{r['save_auroc']:.3f}** |"
+            f"{r['base_raw_fpr']:.3f} | {r['ft_raw_fpr']:.3f} | {r['save_fpr']:.3f} | {r['ft_save_fpr']:.3f} | "
+            f"{_fmt(r['base_raw_auroc'])} | {_fmt(r['ft_raw_auroc'])} | {_fmt(r['save_auroc'])} | {_fmt(r['ft_save_auroc'])} |"
         )
     (out_dir / "REPORT_FINETUNE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    print("\n=== Milestone 2 Summary: Base Raw vs. Format Fine-Tuned vs. Zero-Training SAVE ===")
-    print(res_df.to_string(index=False))
+    print("\n=== Milestone 2 Summary (n=120/split + n=100 OOD): Base vs. FT vs. SAVE vs. FT+SAVE ===")
+    print(res_df[["test_split", "n_samples", "base_raw_fpr", "ft_raw_fpr", "save_fpr", "ft_save_fpr", "base_raw_auroc", "ft_raw_auroc", "save_auroc", "ft_save_auroc"]].to_string(index=False))
 
 
 if __name__ == "__main__":
