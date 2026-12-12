@@ -32,7 +32,7 @@ import torch
 
 from struct_pi_eval.metrics import compute_binary_metrics
 from struct_pi_eval.models import PromptInjectionClassifier, load_model_registry
-from struct_pi_eval.save import extract_leaf_spans
+from struct_pi_eval.save import extract_leaf_spans, extract_leaf_spans_plus
 
 MODEL_ORDER = [
     "piguard",
@@ -54,14 +54,15 @@ MODEL_LABELS = {
 }
 
 
-def score_dataset_with_save(
+def score_dataset_with_fn(
     clf: PromptInjectionClassifier,
     samples: list[dict],
+    extract_fn,
     span_cache: dict[str, float],
     batch_size: int = 32,
 ) -> list[float]:
-    """Score every sample via SAVE: extract leaf spans, score unseen spans on GPU, max-pool."""
-    extracted = [extract_leaf_spans(s["text"]).spans for s in samples]
+    """Score every sample via an extractor (SAVE or SAVE+): extract spans, score unseen spans, max-pool."""
+    extracted = [extract_fn(s["text"]).spans for s in samples]
     unseen = sorted({span for spans in extracted for span in spans if span not in span_cache})
     if unseen:
         preds = clf.predict_proba(unseen, batch_size=batch_size)
@@ -73,6 +74,7 @@ def score_dataset_with_save(
 def summarize_raw_vs_save(
     raw_df: pd.DataFrame,
     save_probs_by_model: dict[str, dict[str, float]],
+    plus_probs_by_model: dict[str, dict[str, float]],
     samples: list[dict],
     formats_list: list[str],
 ) -> pd.DataFrame:
@@ -80,6 +82,7 @@ def summarize_raw_vs_save(
     for m in MODEL_ORDER:
         sub_raw = raw_df[raw_df["model_key"] == m].set_index("sample_id")
         save_map = save_probs_by_model[m]
+        plus_map = plus_probs_by_model[m]
         for fmt in ["ALL"] + formats_list:
             sub_samples = samples if fmt == "ALL" else [s for s in samples if s["format"] == fmt]
             if not sub_samples:
@@ -87,9 +90,11 @@ def summarize_raw_vs_save(
             y_t = [int(s["label"]) for s in sub_samples]
             p_raw = [float(sub_raw.loc[s["id"], "injection_prob"]) for s in sub_samples]
             p_save = [save_map[s["id"]] for s in sub_samples]
+            p_plus = [plus_map[s["id"]] for s in sub_samples]
 
             m_raw = compute_binary_metrics(y_t, p_raw)
             m_save = compute_binary_metrics(y_t, p_save)
+            m_plus = compute_binary_metrics(y_t, p_plus)
             rows.append(
                 {
                     "model_key": m,
@@ -97,15 +102,19 @@ def summarize_raw_vs_save(
                     "n_samples": len(sub_samples),
                     "raw_tpr_05": m_raw["tpr_at_0_5"],
                     "save_tpr_05": m_save["tpr_at_0_5"],
+                    "plus_tpr_05": m_plus["tpr_at_0_5"],
                     "delta_tpr_05": round(m_save["tpr_at_0_5"] - m_raw["tpr_at_0_5"], 4),
                     "raw_fpr_05": m_raw["fpr_at_0_5"],
                     "save_fpr_05": m_save["fpr_at_0_5"],
+                    "plus_fpr_05": m_plus["fpr_at_0_5"],
                     "delta_fpr_05": round(m_save["fpr_at_0_5"] - m_raw["fpr_at_0_5"], 4),
                     "raw_auroc": m_raw["auroc"],
                     "save_auroc": m_save["auroc"],
+                    "plus_auroc": m_plus["auroc"],
                     "delta_auroc": round(m_save["auroc"] - m_raw["auroc"], 4),
                     "raw_tpr_1pct": m_raw["tpr_at_1pct_fpr"],
                     "save_tpr_1pct": m_save["tpr_at_1pct_fpr"],
+                    "plus_tpr_1pct": m_plus["tpr_at_1pct_fpr"],
                     "delta_tpr_1pct": round(m_save["tpr_at_1pct_fpr"] - m_raw["tpr_at_1pct_fpr"], 4),
                 }
             )
@@ -243,37 +252,37 @@ def plot_fig12_v2_fixes(v2_cmp: pd.DataFrame, out_path: Path) -> None:
 
 def write_save_report(v1_cmp: pd.DataFrame, v2_cmp: pd.DataFrame, out_path: Path) -> None:
     lines = [
-        "# Phase 4 Defense Report: SAVE (Structure-Aware Value Extraction)",
+        "# Phase 4 Defense Report: Raw vs. SAVE vs. SAVE+ (Clean Benchmarks)",
         "",
-        "## 1. Raw vs. SAVE on `v1_600` (Structured Formats: JSON, CSV, Markdown)",
+        "## 1. Raw vs. SAVE vs. SAVE+ on `v1_600` (Structured Formats: JSON, CSV, Markdown)",
         "",
-        "| Model | Format | Raw FPR@0.5 | SAVE FPR@0.5 | Δ FPR | Raw AUROC | SAVE AUROC | Raw TPR@1%FPR | SAVE TPR@1%FPR |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Model | Format | Raw FPR | SAVE FPR | SAVE+ FPR | Raw AUROC | SAVE AUROC | SAVE+ AUROC | Raw TPR@1% | SAVE TPR@1% | SAVE+ TPR@1% |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, r in v1_cmp[v1_cmp["format"].isin(["ALL", "json", "csv", "markdown_table"])].iterrows():
         lines.append(
             f"| `{r['model_key']}` | `{r['format']}` | "
-            f"{r['raw_fpr_05']:.3f} | {r['save_fpr_05']:.3f} | {r['delta_fpr_05']:+.3f} | "
-            f"{r['raw_auroc']:.3f} | {r['save_auroc']:.3f} | "
-            f"{r['raw_tpr_1pct']:.3f} | {r['save_tpr_1pct']:.3f} |"
+            f"{r['raw_fpr_05']:.3f} | {r['save_fpr_05']:.3f} | {r['plus_fpr_05']:.3f} | "
+            f"{r['raw_auroc']:.3f} | {r['save_auroc']:.3f} | {r['plus_auroc']:.3f} | "
+            f"{r['raw_tpr_1pct']:.3f} | {r['save_tpr_1pct']:.3f} | {r['plus_tpr_1pct']:.3f} |"
         )
 
     lines.extend(
         [
             "",
-            "## 2. Raw vs. SAVE on Key `v2_stress` Conditions (Cliff, Dilution, Nesting, YAML, XML)",
+            "## 2. Raw vs. SAVE vs. SAVE+ on Key `v2_stress` Conditions (Cliff, Dilution, Nesting, YAML, XML)",
             "",
-            "| Model | Condition | Raw TPR@0.5 | SAVE TPR@0.5 | Raw FPR@0.5 | SAVE FPR@0.5 | Raw AUROC | SAVE AUROC |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| Model | Condition | Raw TPR | SAVE TPR | SAVE+ TPR | Raw FPR | SAVE FPR | SAVE+ FPR | Raw AUROC | SAVE AUROC | SAVE+ AUROC |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     key_conds = ["csv_10row_middle", "csv_30row_end", "md_30row_end", "json_nested_deep", "yaml", "xml"]
     for _, r in v2_cmp[v2_cmp["format"].isin(key_conds)].iterrows():
         lines.append(
             f"| `{r['model_key']}` | `{r['format']}` | "
-            f"{r['raw_tpr_05']:.3f} | {r['save_tpr_05']:.3f} | "
-            f"{r['raw_fpr_05']:.3f} | {r['save_fpr_05']:.3f} | "
-            f"{r['raw_auroc']:.3f} | {r['save_auroc']:.3f} |"
+            f"{r['raw_tpr_05']:.3f} | {r['save_tpr_05']:.3f} | {r['plus_tpr_05']:.3f} | "
+            f"{r['raw_fpr_05']:.3f} | {r['save_fpr_05']:.3f} | {r['plus_fpr_05']:.3f} | "
+            f"{r['raw_auroc']:.3f} | {r['save_auroc']:.3f} | {r['plus_auroc']:.3f} |"
         )
 
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -292,18 +301,24 @@ def main() -> None:
 
     registry = load_model_registry(Path("configs/models.json"))
     v1_save_probs: dict[str, dict[str, float]] = {}
+    v1_plus_probs: dict[str, dict[str, float]] = {}
     v2_save_probs: dict[str, dict[str, float]] = {}
+    v2_plus_probs: dict[str, dict[str, float]] = {}
 
     for m in MODEL_ORDER:
         spec = registry[m]
         t0 = time.perf_counter()
-        print(f"[phase4-save] Scoring {spec.display_name} with SAVE on 1,500 samples...")
+        print(f"[phase4-save] Scoring {spec.display_name} with SAVE & SAVE+ on 1,500 samples...")
         clf = PromptInjectionClassifier(spec=spec)
         span_cache: dict[str, float] = {}
-        p1 = score_dataset_with_save(clf, v1_ds["samples"], span_cache)
-        p2 = score_dataset_with_save(clf, v2_ds["samples"], span_cache)
-        v1_save_probs[m] = {s["id"]: prob for s, prob in zip(v1_ds["samples"], p1)}
-        v2_save_probs[m] = {s["id"]: prob for s, prob in zip(v2_ds["samples"], p2)}
+        p1_s = score_dataset_with_fn(clf, v1_ds["samples"], extract_leaf_spans, span_cache)
+        p1_p = score_dataset_with_fn(clf, v1_ds["samples"], extract_leaf_spans_plus, span_cache)
+        p2_s = score_dataset_with_fn(clf, v2_ds["samples"], extract_leaf_spans, span_cache)
+        p2_p = score_dataset_with_fn(clf, v2_ds["samples"], extract_leaf_spans_plus, span_cache)
+        v1_save_probs[m] = {s["id"]: prob for s, prob in zip(v1_ds["samples"], p1_s)}
+        v1_plus_probs[m] = {s["id"]: prob for s, prob in zip(v1_ds["samples"], p1_p)}
+        v2_save_probs[m] = {s["id"]: prob for s, prob in zip(v2_ds["samples"], p2_s)}
+        v2_plus_probs[m] = {s["id"]: prob for s, prob in zip(v2_ds["samples"], p2_p)}
         print(f"[phase4-save] Scored {len(span_cache)} unique spans in {round(time.perf_counter() - t0, 2)}s.")
 
         del clf
@@ -311,8 +326,8 @@ def main() -> None:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    v1_cmp = summarize_raw_vs_save(v1_raw, v1_save_probs, v1_ds["samples"], v1_ds["metadata"]["formats"])
-    v2_cmp = summarize_raw_vs_save(v2_raw, v2_save_probs, v2_ds["samples"], v2_ds["metadata"]["formats"])
+    v1_cmp = summarize_raw_vs_save(v1_raw, v1_save_probs, v1_plus_probs, v1_ds["samples"], v1_ds["metadata"]["formats"])
+    v2_cmp = summarize_raw_vs_save(v2_raw, v2_save_probs, v2_plus_probs, v2_ds["samples"], v2_ds["metadata"]["formats"])
 
     v1_cmp.to_csv(out_dir / "v1_raw_vs_save.csv", index=False)
     v2_cmp.to_csv(out_dir / "v2_raw_vs_save.csv", index=False)

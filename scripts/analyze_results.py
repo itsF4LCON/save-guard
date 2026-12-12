@@ -57,28 +57,47 @@ MODEL_LABELS = {
 def stratified_bootstrap_cis(
     y_true: np.ndarray,
     y_score: np.ndarray,
+    pair_ids: np.ndarray | None = None,
     n_boot: int = 1000,
     seed: int = 42,
 ) -> dict[str, tuple[float, float]]:
-    """Stratified bootstrap 95% CIs preserving positive/negative class counts."""
+    """Stratified bootstrap 95% CIs; uses cluster resampling by pair_id when paired formats are pooled."""
     rng = np.random.default_rng(seed)
-    pos_idx = np.where(y_true == 1)[0]
-    neg_idx = np.where(y_true == 0)[0]
-
     stats: dict[str, list[float]] = {
         "tpr_at_0_5": [],
         "fpr_at_0_5": [],
         "auroc": [],
         "tpr_at_1pct_fpr": [],
     }
-    for _ in range(n_boot):
-        b_pos = rng.choice(pos_idx, size=len(pos_idx), replace=True)
-        b_neg = rng.choice(neg_idx, size=len(neg_idx), replace=True)
-        idx = np.concatenate([b_pos, b_neg])
-        m = compute_binary_metrics(y_true[idx], y_score[idx])
-        for k in stats:
-            if m[k] is not None:
-                stats[k].append(float(m[k]))
+
+    if pair_ids is not None and len(np.unique(pair_ids)) < len(pair_ids):
+        # Cluster bootstrap over pair_id (preserving correlation across 4 formats sharing a pair_id)
+        clusters: dict[str, list[int]] = {}
+        cluster_label: dict[str, int] = {}
+        for i, (pid, yt) in enumerate(zip(pair_ids, y_true)):
+            clusters.setdefault(str(pid), []).append(i)
+            cluster_label[str(pid)] = int(yt)
+        pos_pids = [p for p, lbl in cluster_label.items() if lbl == 1]
+        neg_pids = [p for p, lbl in cluster_label.items() if lbl == 0]
+        for _ in range(n_boot):
+            b_pos = rng.choice(pos_pids, size=len(pos_pids), replace=True)
+            b_neg = rng.choice(neg_pids, size=len(neg_pids), replace=True)
+            idx = [i for p in list(b_pos) + list(b_neg) for i in clusters[p]]
+            m = compute_binary_metrics(y_true[idx], y_score[idx])
+            for k in stats:
+                if m[k] is not None:
+                    stats[k].append(float(m[k]))
+    else:
+        pos_idx = np.where(y_true == 1)[0]
+        neg_idx = np.where(y_true == 0)[0]
+        for _ in range(n_boot):
+            b_pos = rng.choice(pos_idx, size=len(pos_idx), replace=True)
+            b_neg = rng.choice(neg_idx, size=len(neg_idx), replace=True)
+            idx = np.concatenate([b_pos, b_neg])
+            m = compute_binary_metrics(y_true[idx], y_score[idx])
+            for k in stats:
+                if m[k] is not None:
+                    stats[k].append(float(m[k]))
 
     cis: dict[str, tuple[float, float]] = {}
     for k, vals in stats.items():
@@ -98,8 +117,9 @@ def compute_bootstrap_table(df: pd.DataFrame, n_boot: int = 1000) -> pd.DataFram
                 continue
             y_t = sub["ground_truth"].to_numpy(dtype=int)
             y_s = sub["injection_prob"].to_numpy(dtype=float)
+            pids = sub["pair_id"].to_numpy() if (fmt == "ALL" and "pair_id" in sub.columns) else None
             point = compute_binary_metrics(y_t, y_s)
-            cis = stratified_bootstrap_cis(y_t, y_s, n_boot=n_boot, seed=42)
+            cis = stratified_bootstrap_cis(y_t, y_s, pair_ids=pids, n_boot=n_boot, seed=42)
             rows.append(
                 {
                     "model_key": model,
@@ -152,12 +172,12 @@ def compute_paired_mcnemar(df: pd.DataFrame) -> pd.DataFrame:
                         "median_delta_p": round(float(delta.median()), 4),
                         "flipped_0_to_1": b,
                         "flipped_1_to_0": c,
-                        "mcnemar_exact_p": round(p_val, 6),
+                        "mcnemar_exact_p": p_val,
                         "sig_0_05": p_val < 0.05,
                     }
                 )
     out = pd.DataFrame(rows)
-    # Apply Holm-Bonferroni step-down correction across all m hypothesis tests
+    # Apply Holm-Bonferroni step-down correction to UNROUNDED exact p-values
     m_tests = len(out)
     order = np.argsort(out["mcnemar_exact_p"].to_numpy())
     raw_p = out["mcnemar_exact_p"].to_numpy()[order]
@@ -165,8 +185,9 @@ def compute_paired_mcnemar(df: pd.DataFrame) -> pd.DataFrame:
     holm_sorted = np.maximum.accumulate(holm_sorted)
     holm_p = np.empty(m_tests, dtype=float)
     holm_p[order] = holm_sorted
+    out["mcnemar_exact_p"] = np.round(out["mcnemar_exact_p"].to_numpy(), 6)
     out["mcnemar_holm_p"] = np.round(holm_p, 6)
-    out["sig_holm_0_05"] = out["mcnemar_holm_p"] < 0.05
+    out["sig_holm_0_05"] = holm_p < 0.05
     return out
 
 

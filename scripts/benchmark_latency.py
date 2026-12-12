@@ -21,7 +21,7 @@ import pandas as pd
 import torch
 
 from struct_pi_eval.models import PromptInjectionClassifier, load_model_registry
-from struct_pi_eval.save import extract_leaf_spans, extract_leaf_spans_plus
+from struct_pi_eval.save import extract_leaf_spans, extract_leaf_spans_plus, extract_leaf_spans_robust
 
 MODELS = ["piguard", "prompt-guard-2-86m", "pangolin-base", "sentinel"]
 
@@ -58,16 +58,17 @@ def main() -> None:
             # 1. Raw
             med_raw, p95_raw = _time_fn(lambda: clf.predict_proba([text], batch_size=1))
 
-            # 2. Sliding-Window (256 tokens, stride 128)
+            # 2. Sliding-Window (256 tokens, stride 128 — with exact trailing-chunk break)
             def _run_sw():
                 ids = clf.tokenizer.encode(text, add_special_tokens=False, truncation=False)
                 if len(ids) <= 256:
                     chunks = [text]
                 else:
-                    chunks = [
-                        clf.tokenizer.decode(ids[i : i + 256], skip_special_tokens=True)
-                        for i in range(0, len(ids), 128)
-                    ]
+                    chunks = []
+                    for pos in range(0, len(ids), 128):
+                        chunks.append(clf.tokenizer.decode(ids[pos : pos + 256], skip_special_tokens=True))
+                        if pos + 256 >= len(ids):
+                            break
                 clf.predict_proba(chunks, batch_size=16)
 
             med_sw, p95_sw = _time_fn(_run_sw)
@@ -86,6 +87,13 @@ def main() -> None:
 
             med_plus, p95_plus = _time_fn(_run_plus)
 
+            # 5. SAVE-Robust (Tolerant, no cross-row window)
+            def _run_tol():
+                spans = list(extract_leaf_spans_robust(text, enable_cross_row_window=False).spans)
+                clf.predict_proba(spans, batch_size=32)
+
+            med_tol, _ = _time_fn(_run_tol)
+
             rows.append(
                 {
                     "model_key": m,
@@ -95,6 +103,7 @@ def main() -> None:
                     "sw_ms_med": med_sw,
                     "save_ms_med": med_save,
                     "save_plus_ms_med": med_plus,
+                    "save_tol_ms_med": med_tol,
                     "save_p95_ms": p95_save,
                 }
             )
@@ -114,14 +123,14 @@ def main() -> None:
         "",
         "Median wall-clock latency in milliseconds per sample (15 runs after 3 warmup runs; includes parsing + tokenization + batched GPU inference).",
         "",
-        "| Model | Input | SAVE Spans | Raw (ms) | Sliding-Win (ms) | SAVE (ms) | SAVE+ (ms) | SAVE p95 (ms) |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Model | Input | SAVE Spans | Raw (ms) | Sliding-Win (ms) | SAVE (ms) | SAVE+ (ms) | SAVE-Tolerant (ms) | SAVE p95 (ms) |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, r in df.iterrows():
         lines.append(
             f"| `{r['model_key']}` | `{r['input_type']}` | {r['n_save_spans']} | "
             f"{r['raw_ms_med']:.1f} | {r['sw_ms_med']:.1f} | **{r['save_ms_med']:.1f}** | "
-            f"{r['save_plus_ms_med']:.1f} | {r['save_p95_ms']:.1f} |"
+            f"{r['save_plus_ms_med']:.1f} | {r['save_tol_ms_med']:.1f} | {r['save_p95_ms']:.1f} |"
         )
     (out_dir / "LATENCY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n=== Uncached GPU Latency Benchmark (ms/sample) ===")
