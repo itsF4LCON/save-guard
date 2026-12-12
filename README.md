@@ -46,7 +46,6 @@ uv pip install -e ".[dev,analysis]"
 
 - `configs/models.json` — Target Hugging Face model registry and label mappings.
 - `docs/DATASET_SPEC_600.md` — Formal specification of the 600-sample paired benchmark.
-- `docs/PROJECT_GUIDE_FOR_NOTEBOOKLM.md` — End-to-end project explainer and study guide.
 - `scripts/build_dataset_v1_600.py` — Deterministic generator for `data/dataset_v1_600.json`.
 - `scripts/analyze_results.py` — Bootstrap 95% CIs, exact McNemar tests, and 300-DPI figures.
 - `src/struct_pi_eval/` — Deterministic Hugging Face classifier runner (`models.py`), metrics (`metrics.py`), and CLI (`evaluate.py`).

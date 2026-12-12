@@ -17,3 +17,6 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local private study notes
+docs/PROJECT_GUIDE_FOR_NOTEBOOKLM.md
