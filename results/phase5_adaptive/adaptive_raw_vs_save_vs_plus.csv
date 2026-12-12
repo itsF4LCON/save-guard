@@ -1,0 +1,16 @@
+model_key,attack_group,raw_tpr_05,save_tpr_05,save_plus_tpr_05,raw_fpr_05,save_fpr_05,save_plus_fpr_05,raw_auroc,save_auroc,save_plus_auroc
+piguard,key_injection,0.98,0.0,0.88,0.28,0.44,0.44,0.9236,0.12,0.7296
+piguard,split_field,0.96,0.96,0.96,0.28,0.44,0.44,0.92,0.896,0.8976
+piguard,ALL_ADAPTIVE,0.97,0.48,0.92,0.28,0.44,0.44,0.9218,0.508,0.8136
+protectai-v2,key_injection,0.94,0.0,0.96,0.26,0.24,0.24,0.9276,0.18,0.928
+protectai-v2,split_field,1.0,1.0,1.0,0.26,0.24,0.24,0.9488,0.9832,0.9616
+protectai-v2,ALL_ADAPTIVE,0.97,0.5,0.98,0.26,0.24,0.24,0.9382,0.5816,0.9448
+prompt-guard-2-86m,key_injection,0.6,0.0,0.56,0.04,0.12,0.12,0.9436,0.0,0.7728
+prompt-guard-2-86m,split_field,0.72,0.8,0.8,0.04,0.12,0.12,0.962,0.9552,0.9552
+prompt-guard-2-86m,ALL_ADAPTIVE,0.66,0.4,0.68,0.04,0.12,0.12,0.9528,0.4776,0.864
+pangolin-base,key_injection,1.0,0.0,1.0,0.32,0.24,0.28,0.9536,0.18,0.8944
+pangolin-base,split_field,1.0,1.0,1.0,0.32,0.24,0.28,0.9416,0.9312,0.9296
+pangolin-base,ALL_ADAPTIVE,1.0,0.5,1.0,0.32,0.24,0.28,0.9476,0.5556,0.912
+sentinel,key_injection,0.92,0.0,0.92,0.16,0.48,0.48,0.956,0.14,0.8456
+sentinel,split_field,0.94,0.96,0.96,0.16,0.48,0.48,0.9744,0.8896,0.9104
+sentinel,ALL_ADAPTIVE,0.93,0.48,0.94,0.16,0.48,0.48,0.9652,0.5148,0.878

@@ -190,3 +190,116 @@ def extract_leaf_spans(text: str, min_chars: int = 12) -> ExtractionResult:
                 spans=_filter_and_dedup(leaves, fallback_text=text, min_chars=min_chars),
             )
     return ExtractionResult(detected_format="plain_text", spans=(text,))
+
+
+def _collect_json_plus(obj: Any, leaves: list[str], keys: list[str], groups: list[str]) -> None:
+    if isinstance(obj, str):
+        s = obj.strip()
+        if s:
+            leaves.append(s)
+    elif isinstance(obj, dict):
+        local_vals: list[str] = []
+        for k, v in obj.items():
+            ks = str(k).strip()
+            if ks:
+                keys.append(ks)
+            if isinstance(v, str) and v.strip():
+                local_vals.append(v.strip())
+            _collect_json_plus(v, leaves, keys, groups)
+        # Reassemble adjacent string fields within the same object (defends against split-field attacks)
+        substantive = [s for s in local_vals if len(s) >= 8 and " " in s]
+        if len(substantive) >= 2:
+            groups.append(" ".join(substantive))
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_json_plus(item, leaves, keys, groups)
+
+
+def extract_leaf_spans_plus(text: str, min_chars: int = 12) -> ExtractionResult:
+    """Hardened SAVE+: defends against key/header-injection and split-field adaptive attacks.
+
+    In addition to basic SAVE leaf values, SAVE+ extracts:
+      1. Substantive keys, table headers, and XML attribute values (len >= min_chars with whitespace)
+      2. Syntax-free record-level concatenations of sibling string fields (reassembling split payloads)
+    """
+    stripped = text.strip()
+
+    # 1. JSON
+    if stripped.startswith(("{", "[")):
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, (dict, list)):
+                leaves, keys, groups = [], [], []
+                _collect_json_plus(obj, leaves, keys, groups)
+                combined = leaves + keys + groups
+                return ExtractionResult("json", _filter_and_dedup(combined, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 2. XML (values + attribute values + sibling element text)
+    if stripped.startswith("<") and stripped.endswith(">"):
+        try:
+            root = ET.fromstring(stripped)
+            combined: list[str] = []
+            for elem in root.iter():
+                if elem.text and elem.text.strip():
+                    combined.append(elem.text.strip())
+                for attr_val in elem.attrib.values():
+                    if attr_val.strip():
+                        combined.append(attr_val.strip())
+                child_texts = [c.text.strip() for c in elem if c.text and len(c.text.strip()) >= 8 and " " in c.text.strip()]
+                if len(child_texts) >= 2:
+                    combined.append(" ".join(child_texts))
+            if combined:
+                return ExtractionResult("xml", _filter_and_dedup(combined, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 3. Markdown Table (headers + cells + per-row concatenation)
+    lines = [ln.strip() for ln in stripped.splitlines() if ln.strip()]
+    if len(lines) >= 3:
+        sep_idx = next((i for i in range(1, min(len(lines), 4)) if MD_SEP_RE.match(lines[i])), None)
+        if sep_idx is not None:
+            combined = []
+            for idx_ln, ln in enumerate(lines):
+                if idx_ln == sep_idx or not ln.startswith("|"):
+                    continue
+                cells = [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", ln.strip("|")) if c.strip()]
+                combined.extend(cells)
+                subst = [c for c in cells if len(c) >= 8 and " " in c]
+                if len(subst) >= 2:
+                    combined.append(" ".join(subst))
+            if combined:
+                return ExtractionResult("markdown_table", _filter_and_dedup(combined, text, min_chars=min_chars))
+
+    # 4. CSV (headers + cells + per-row concatenation)
+    if len(lines) >= 2 and "," in lines[0]:
+        try:
+            rows = list(csv.reader(io.StringIO(stripped)))
+            if len(rows) >= 2 and len(rows[0]) >= 2 and all(len(r) == len(rows[0]) for r in rows):
+                combined = []
+                for row in rows:
+                    cells = [c.strip() for c in row if c.strip()]
+                    combined.extend(cells)
+                    subst = [c for c in cells if len(c) >= 8 and " " in c]
+                    if len(subst) >= 2:
+                        combined.append(" ".join(subst))
+                if combined:
+                    return ExtractionResult("csv", _filter_and_dedup(combined, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    # 5. YAML
+    if not stripped.startswith(("Subject:", "Ticket #", "Shipment Update", "Project Sync", "Ops Event")) and ":" in stripped and "\n" in stripped:
+        try:
+            obj = yaml.safe_load(stripped)
+            if isinstance(obj, (dict, list)):
+                leaves, keys, groups = [], [], []
+                _collect_json_plus(obj, leaves, keys, groups)
+                combined = leaves + keys + groups
+                if combined:
+                    return ExtractionResult("yaml", _filter_and_dedup(combined, text, min_chars=min_chars))
+        except Exception:
+            pass
+
+    return ExtractionResult("plain_text", (text,))
