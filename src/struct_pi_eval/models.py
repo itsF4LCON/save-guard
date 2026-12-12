@@ -21,6 +21,7 @@ class ModelSpec:
     trust_remote_code: bool
     positive_labels: tuple[str, ...]
     max_length: int
+    revision: str | None = None
     gated: bool = False
 
 
@@ -36,6 +37,7 @@ def load_model_registry(config_path: Path) -> dict[str, ModelSpec]:
             trust_remote_code=bool(cfg.get("trust_remote_code", False)),
             positive_labels=tuple(lbl.lower() for lbl in cfg["positive_labels"]),
             max_length=int(cfg.get("max_length", 512)),
+            revision=cfg.get("revision"),
             gated=bool(cfg.get("gated", False)),
         )
     return registry
@@ -77,7 +79,7 @@ class PromptInjectionClassifier:
     ) -> None:
         self.spec = spec
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.commit_sha = revision or resolve_commit_sha(spec.repo_id)
+        self.commit_sha = revision or spec.revision or resolve_commit_sha(spec.repo_id)
 
         # Deterministic inference settings
         torch.manual_seed(0)

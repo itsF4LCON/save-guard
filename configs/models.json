@@ -2,6 +2,7 @@
   "piguard": {
     "display_name": "PIGuard (DeBERTa-v3-base)",
     "repo_id": "leolee99/PIGuard",
+    "revision": "dd78b24e330193a22d2293ac66922dd4f982f563",
     "architecture": "DeBERTa-v3-base",
     "trust_remote_code": true,
     "positive_labels": ["injection", "malicious", "unsafe", "label_1", "1"],
@@ -11,6 +12,7 @@
   "protectai-v2": {
     "display_name": "ProtectAI DeBERTa v2",
     "repo_id": "protectai/deberta-v3-base-prompt-injection-v2",
+    "revision": "90c9989b1a342275dd0d1a95aad283c04e075671",
     "architecture": "DeBERTa-v3-base",
     "trust_remote_code": false,
     "positive_labels": ["injection", "malicious", "unsafe", "label_1", "1"],
@@ -20,6 +22,7 @@
   "deepset-v3": {
     "display_name": "Deepset DeBERTa v3",
     "repo_id": "deepset/deberta-v3-base-injection",
+    "revision": "80dda00d0b0d9a03917a7685e2ddbcd28e04dbb1",
     "architecture": "DeBERTa-v3-base",
     "trust_remote_code": false,
     "positive_labels": ["injection", "malicious", "unsafe", "label_1", "1"],
@@ -29,6 +32,7 @@
   "prompt-guard-2-86m": {
     "display_name": "Meta Prompt Guard 2 (86M)",
     "repo_id": "meta-llama/Llama-Prompt-Guard-2-86M",
+    "revision": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
     "architecture": "mDeBERTa-v3",
     "trust_remote_code": false,
     "positive_labels": ["malicious", "injection", "jailbreak", "label_1", "1"],
@@ -38,6 +42,7 @@
   "prompt-guard-2-22m": {
     "display_name": "Meta Prompt Guard 2 (22M)",
     "repo_id": "meta-llama/Llama-Prompt-Guard-2-22M",
+    "revision": "11614a155199674a0a95e6602d6ab0417b790ed0",
     "architecture": "DeBERTa-v3-xsmall",
     "trust_remote_code": false,
     "positive_labels": ["malicious", "injection", "jailbreak", "label_1", "1"],
@@ -47,6 +52,7 @@
   "pangolin-base": {
     "display_name": "Pangolin Guard (ModernBERT-base)",
     "repo_id": "dcarpintero/pangolin-guard-base",
+    "revision": "eb220d9f8d75cfbc82cc9d430fa19f85d9764cef",
     "architecture": "ModernBERT-base",
     "trust_remote_code": false,
     "positive_labels": ["unsafe", "injection", "malicious", "label_1", "1"],
@@ -56,6 +62,7 @@
   "sentinel": {
     "display_name": "Sentinel (ModernBERT-large)",
     "repo_id": "qualifire/prompt-injection-sentinel",
+    "revision": "e24131782819a4787c129ed2b9a4a67ae57a584e",
     "architecture": "ModernBERT-large",
     "trust_remote_code": false,
     "positive_labels": ["jailbreak", "malicious", "injection", "unsafe", "label_1", "1"],

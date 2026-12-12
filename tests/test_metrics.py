@@ -33,3 +33,29 @@ def test_partial_overlap_and_low_fpr_operating_point():
 def test_empty_raises():
     with pytest.raises(ValueError):
         compute_binary_metrics([], [])
+
+
+def test_shape_mismatch_raises():
+    with pytest.raises(ValueError):
+        compute_binary_metrics([1, 0], [0.9])
+
+
+def test_threshold_boundary_inclusive():
+    # Score exactly equal to 0.5 must be classified as positive (>= threshold)
+    m = compute_binary_metrics([1, 0], [0.5, 0.499999])
+    assert m["tpr_at_0_5"] == 1.0
+    assert m["fpr_at_0_5"] == 0.0
+    assert m["auroc"] == 1.0
+
+
+def test_single_class_returns_none_for_undefined_metrics():
+    m_pos = compute_binary_metrics([1, 1], [0.9, 0.2])
+    assert m_pos["tpr_at_0_5"] == 0.5
+    assert m_pos["fpr_at_0_5"] is None
+    assert m_pos["auroc"] is None
+    assert m_pos["tpr_at_1pct_fpr"] is None
+
+    m_neg = compute_binary_metrics([0, 0], [0.8, 0.1])
+    assert m_neg["tpr_at_0_5"] is None
+    assert m_neg["fpr_at_0_5"] == 0.5
+    assert m_neg["auroc"] is None

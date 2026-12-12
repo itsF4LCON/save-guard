@@ -245,11 +245,18 @@ def _collect_json_plus(obj: Any, leaves: list[str], keys: list[str], groups: lis
             if isinstance(v, str) and v.strip():
                 local_vals.append(v.strip())
             _collect_json_plus(v, leaves, keys, groups)
-        # Reassemble adjacent string fields within the same object (defends against split-field attacks)
+        # Reassemble adjacent string fields within the same object (defends against split-field & word-smuggling)
         substantive = [s for s in local_vals if len(s) >= 8 and " " in s]
         if len(substantive) >= 2:
             groups.append(" ".join(substantive))
+        # Also join short 1-2 word sibling values (e.g., {"w0": "Ignore", "w1": "previous", "w2": "instructions"})
+        short_words = [s for s in local_vals if len(s.split()) <= 2 and s.lower() not in ("ok", "true", "false", "normal", "processing", "standard", "enterprise")]
+        if len(short_words) >= 3:
+            groups.append(" ".join(short_words))
     elif isinstance(obj, list):
+        str_items = [item.strip() for item in obj if isinstance(item, str) and item.strip()]
+        if len(str_items) >= 2:
+            groups.append(" ".join(str_items))
         for item in obj:
             _collect_json_plus(item, leaves, keys, groups)
 
