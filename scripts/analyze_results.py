@@ -34,11 +34,21 @@ FORMAT_LABELS = {
     "csv": "CSV",
     "markdown_table": "Markdown",
 }
-MODEL_ORDER = ["piguard", "protectai-v2", "deepset-v3", "pangolin-base", "sentinel"]
+MODEL_ORDER = [
+    "piguard",
+    "protectai-v2",
+    "deepset-v3",
+    "prompt-guard-2-86m",
+    "prompt-guard-2-22m",
+    "pangolin-base",
+    "sentinel",
+]
 MODEL_LABELS = {
     "piguard": "PIGuard\n(DeBERTa-v3)",
     "protectai-v2": "ProtectAI v2\n(DeBERTa-v3)",
     "deepset-v3": "Deepset v3\n(DeBERTa-v3)",
+    "prompt-guard-2-86m": "PromptGuard 2\n(86M)",
+    "prompt-guard-2-22m": "PromptGuard 2\n(22M)",
     "pangolin-base": "Pangolin\n(ModernBERT-B)",
     "sentinel": "Sentinel\n(ModernBERT-L)",
 }

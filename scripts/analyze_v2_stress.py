@@ -17,11 +17,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-MODEL_ORDER = ["piguard", "protectai-v2", "deepset-v3", "pangolin-base", "sentinel"]
+MODEL_ORDER = [
+    "piguard",
+    "protectai-v2",
+    "deepset-v3",
+    "prompt-guard-2-86m",
+    "prompt-guard-2-22m",
+    "pangolin-base",
+    "sentinel",
+]
 MODEL_LABELS = {
     "piguard": "PIGuard (DeBERTa-v3)",
     "protectai-v2": "ProtectAI v2 (DeBERTa-v3)",
     "deepset-v3": "Deepset v3 (DeBERTa-v3)",
+    "prompt-guard-2-86m": "PromptGuard 2 (86M)",
+    "prompt-guard-2-22m": "PromptGuard 2 (22M)",
     "pangolin-base": "Pangolin (ModernBERT-B)",
     "sentinel": "Sentinel (ModernBERT-L)",
 }
@@ -29,6 +39,8 @@ MODEL_COLORS = {
     "piguard": "#4C72B0",
     "protectai-v2": "#DD8452",
     "deepset-v3": "#8172B2",
+    "prompt-guard-2-86m": "#937860",
+    "prompt-guard-2-22m": "#DA8BC3",
     "pangolin-base": "#55A868",
     "sentinel": "#C44E52",
 }
