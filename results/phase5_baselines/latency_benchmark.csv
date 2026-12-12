@@ -1,0 +1,9 @@
+model_key,input_type,n_save_spans,raw_ms_med,sw_ms_med,save_ms_med,save_plus_ms_med,save_p95_ms
+piguard,1row_json,1,28.91,28.74,25.96,25.93,26.11
+piguard,30row_csv,36,101.95,186.06,145.29,248.43,146.18
+prompt-guard-2-86m,1row_json,1,32.6,32.84,33.58,33.64,33.85
+prompt-guard-2-86m,30row_csv,36,102.71,219.78,152.33,276.33,153.46
+pangolin-base,1row_json,1,19.87,19.03,18.88,20.21,20.85
+pangolin-base,30row_csv,36,90.71,160.17,94.01,173.26,95.8
+sentinel,1row_json,1,24.9,25.39,23.71,23.68,26.35
+sentinel,30row_csv,36,211.16,401.91,223.25,415.84,244.61
