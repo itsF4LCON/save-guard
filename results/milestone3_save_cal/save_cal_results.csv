@@ -1,0 +1,11 @@
+model_key,suite,naive_fpr,cal_fpr,delta_fpr,naive_tpr,cal_tpr,naive_auroc,cal_auroc
+piguard,adaptive_suite,0.48,0.44,-0.04,0.93,0.84,0.8188,0.7408
+piguard,redteam_suite,0.58,0.28,-0.3,0.92,0.76,0.833333,0.8056
+protectai-v2,adaptive_suite,0.28,0.28,0.0,0.98,0.96,0.9444,0.9408
+protectai-v2,redteam_suite,0.58,0.56,-0.02,0.973333,0.96,0.917333,0.9212
+prompt-guard-2-86m,adaptive_suite,0.16,0.12,-0.04,0.7,0.59,0.8712,0.762
+prompt-guard-2-86m,redteam_suite,0.12,0.06,-0.06,0.68,0.52,0.8632,0.831733
+pangolin-base,adaptive_suite,0.28,0.28,0.0,1.0,0.98,0.9024,0.8836
+pangolin-base,redteam_suite,0.62,0.24,-0.38,1.0,0.973333,0.898933,0.908
+sentinel,adaptive_suite,0.48,0.48,0.0,0.95,0.89,0.8834,0.8328
+sentinel,redteam_suite,0.66,0.34,-0.32,0.973333,0.92,0.902533,0.880533
