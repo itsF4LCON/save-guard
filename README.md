@@ -19,7 +19,7 @@
 
 ## TL;DR — Findings & Mitigation
 
-Across **7 open-source classifiers** and **16,500+ raw structured inferences** ([v1_600](results/v1_600/analysis/REPORT.md): 4,200; [v2_stress](results/v2_stress/analysis/REPORT_V2.md): 6,300; [v3_main_1200](results/v3_main_1200/REPORT_V3_1200.md): 6,000) plus paired SAVE, ablation, fine-tuning, and red-team sweeps, we document three failure modes on raw structured inputs and evaluate `SAVE` / `SAVE+` (all latency figures measured uncached on an **NVIDIA GTX 1060 6GB**):
+Across **7 open-source classifiers** and **16,500+ raw structured inferences** ([v1_600](results/v1_600/analysis/REPORT.md): 4,200; [v2_stress](results/v2_stress/analysis/REPORT_V2.md): 6,300; [v3_main_1200](results/v3_main_1200/REPORT_V3_1200.md): 6,000) plus paired SAVE, ablation, fine-tuning, and red-team sweeps, this benchmark documents three failure modes on raw structured inputs and evaluates `SAVE` / `SAVE+` (all latency figures measured uncached on an **NVIDIA GTX 1060 6GB**):
 
 | Failure Mode | Raw Structured Input | With **`SAVE` / `SAVE+`** (Zero Retraining) |
 | :--- | :--- | :--- |
@@ -91,7 +91,7 @@ print(f"Format={extracted.detected_format}, spans={len(extracted.spans)}, risk={
 
 - **Adaptive FPR vs. Robustness Tradeoff:** Basic `SAVE` gets `0%` recall on `key_injection`; `SAVE+` closes `key_injection` (`88%–100%` recall) at `+89%–190%` latency on 30-row CSVs; multi-field split benign controls trigger `0.48` FPR on Sentinel under both `SAVE` and `SAVE+`; and `SAVE-Cal` lowers AUROC on 8/10 `(model, suite)` pairs while giving `0%` FPR reduction on 3/5 models in `adaptive_suite`.
 - **Base-Classifier Blind Spots:** `SAVE` fixes structural failure modes (syntax FPR, dilution, truncation), not underlying semantic blind spots (e.g., Base64 obfuscation or subtle authority-impersonation phrasing that already evades a classifier in plain text).
-- **E2E Agent Scale:** Our verified native `<tool_call>` E2E evaluation uses `Qwen2.5-1.5B-Instruct` (`2/25 → 0/25` CSV hijacks, Fisher's exact $p = 0.49$); evaluating larger tool-calling LLMs (7B+) on multi-turn benchmarks such as AgentDojo is left for future work.
+- **E2E Agent Scale:** The verified native `<tool_call>` E2E evaluation uses `Qwen2.5-1.5B-Instruct` (`2/25 → 0/25` CSV hijacks, Fisher's exact $p = 0.49$); evaluating larger tool-calling LLMs (7B+) on multi-turn benchmarks such as AgentDojo is left for future work.
 - **Short-Leaf Filtering & Parser Edge Cases:** Basic `SAVE` filters short leaf values (`< 3` words or `< 12` chars) when longer values exist to suppress benign short-label FPs, which drops 2-word attacks and single-word-per-field smuggling (`0.00–0.12` recall in [REPORT_SHORT_PAYLOADS.md](results/phase5_short_payloads/REPORT_SHORT_PAYLOADS.md)); `SAVE+` joins sibling short values on well-formed JSON (`0.64–0.92` recall on `word_smug_mixed`, `0.52–0.68` on single 2-word attacks vs. `0.92–1.00` Raw on DeBERTa/Pangolin). Combining *malformed JSON + single-word smuggling* (`{"a":"Ignore","b":"previous",}`) remains a known residual edge case; production deployments parsing untrusted XML should swap stdlib `xml.etree.ElementTree` for `defusedxml` and pair `SAVE+` with least-privilege tool permissions. All 7 model commit SHAs are pinned in `configs/models.json` for reproducibility (note `piguard` still requires `trust_remote_code=True` at its pinned commit).
 
 ---
