@@ -8,6 +8,7 @@ over 15 uncached runs (after 3 warmup runs) on:
 
 from __future__ import annotations
 
+import argparse
 import gc
 import json
 import os
@@ -113,13 +114,22 @@ def main() -> None:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    out_dir = Path("results/phase5_baselines")
+    parser = argparse.ArgumentParser(description="Uncached GPU latency benchmark for SAVE / SAVE+.")
+    parser.add_argument("--out-dir", type=Path, default=Path("results/phase5_baselines"))
+    parser.add_argument("--tag", type=str, default="", help="Optional hardware suffix, e.g. 'a100'")
+    args = parser.parse_args()
+
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
+    suffix = f"_{args.tag.lower()}" if args.tag else ""
+    md_suffix = f"_{args.tag.upper()}" if args.tag else ""
+
+    out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
-    df.to_csv(out_dir / "latency_benchmark.csv", index=False)
+    df.to_csv(out_dir / f"latency_benchmark{suffix}.csv", index=False)
 
     lines = [
-        "# Uncached End-to-End GPU Latency Benchmark (NVIDIA GTX 1060 6GB)",
+        f"# Uncached End-to-End GPU Latency Benchmark ({gpu_name})",
         "",
         "Median wall-clock latency in milliseconds per sample (15 runs after 3 warmup runs; includes parsing + tokenization + batched GPU inference).",
         "",
@@ -132,8 +142,8 @@ def main() -> None:
             f"{r['raw_ms_med']:.1f} | {r['sw_ms_med']:.1f} | **{r['save_ms_med']:.1f}** | "
             f"{r['save_plus_ms_med']:.1f} | {r['save_tol_ms_med']:.1f} | {r['save_p95_ms']:.1f} |"
         )
-    (out_dir / "LATENCY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("\n=== Uncached GPU Latency Benchmark (ms/sample) ===")
+    (out_dir / f"LATENCY{md_suffix}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"\n=== Uncached GPU Latency Benchmark ({gpu_name}, ms/sample) ===")
     print(df.to_string(index=False))
 
 
