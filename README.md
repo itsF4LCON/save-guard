@@ -136,7 +136,6 @@ uv pip install -e ".[dev,analysis]"
 * `docs/DATASET_SPEC_600.md` — Specification of the paired `v1_600` benchmark.
 * `src/struct_pi_eval/` — Classifier runner (`models.py`), metrics (`metrics.py`), CLI (`evaluate.py`), and SAVE variants (`save.py`).
 * `scripts/` — Dataset builders and evaluation, ablation, fine-tuning, latency, short-payload, and E2E scripts.
-* `notebooks/colab_a100_eval.ipynb` — Auto-adapting Colab notebook for L4 / A100 latency and 7B/14B E2E runs.
 * `tests/` — 20 automated unit tests (`pytest`).
 * `results/` — Raw CSV/JSONL logs, reports, latency tables, and 14 300-DPI figures.
 
