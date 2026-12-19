@@ -7,6 +7,7 @@ Benchmark and zero-training pre-processor suite (`SAVE`, `SAVE+`, `SAVE-Tolerant
 [![Models](https://img.shields.io/badge/classifiers-7%20open--source-blue)](configs/models.json)
 [![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13%20(tested%203.12)-blue)](pyproject.toml)
 [![Paper](https://img.shields.io/badge/paper-itsF4LCON%2Fpaper-orange)](https://github.com/itsF4LCON/paper)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25401127.svg)](https://doi.org/10.5281/zenodo.25401127)
 
 ---
 
@@ -153,6 +154,7 @@ uv pip install -e ".[dev,analysis]"
   title  = {SAVE-Guard: Diagnosing and Fixing Structured-Data Failures in Open-Source Prompt-Injection Classifiers},
   author = {Ran Geerts},
   year   = {2026},
-  url    = {https://github.com/itsF4LCON/save-guard}
+  doi    = {10.5281/zenodo.25401127},
+  url    = {https://doi.org/10.5281/zenodo.25401127}
 }
 ```
